@@ -7,6 +7,7 @@ import {
   AlertCircle,
   BookOpen,
   ChevronRight,
+  ExternalLink,
   HelpCircle,
   Loader2,
   Mic,
@@ -34,6 +35,7 @@ interface IQuestion {
   tags: string[];
   companies: string[];
   platforms: string[];
+  platformLinks?: Array<{ platform: string; url: string; problemId?: string }>;
   frequency: number;
   description?: string;
 }
@@ -104,6 +106,7 @@ function QuestionBankTab() {
   const [expanded, setExpanded] = useState<string | null>(null);
   const [startOpen, setStartOpen] = useState(false);
   const [prefillTopic, setPrefillTopic] = useState('');
+  const [prefillQuestionId, setPrefillQuestionId] = useState<string | undefined>(undefined);
 
   const fetchQuestions = useCallback(async () => {
     setLoading(true);
@@ -128,6 +131,7 @@ function QuestionBankTab() {
 
   const handleMock = (q: IQuestion) => {
     setPrefillTopic(q.topic || q.title);
+    setPrefillQuestionId(q.id);
     setStartOpen(true);
   };
 
@@ -217,8 +221,12 @@ function QuestionBankTab() {
 
       <StartInterviewDialog
         open={startOpen}
-        onClose={() => setStartOpen(false)}
+        onClose={() => {
+          setStartOpen(false);
+          setPrefillQuestionId(undefined);
+        }}
         initialTopic={prefillTopic}
+        initialQuestionId={prefillQuestionId}
       />
     </div>
   );
@@ -275,9 +283,23 @@ function QuestionCard({
           </div>
           <div className="flex items-center gap-2 pt-1">
             <span className="text-xs text-zinc-500">Platforms:</span>
-            {(q.platforms ?? []).map((p) => (
-              <span key={p} className="rounded bg-accent-violet/10 px-2 py-0.5 text-[10px] text-accent-violet">{p}</span>
-            ))}
+            {(q.platformLinks ?? []).length > 0 ? (
+              (q.platformLinks ?? []).map((pl, i) => (
+                <a
+                  key={i}
+                  href={pl.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded bg-accent-violet/10 px-2 py-0.5 text-[10px] text-accent-violet hover:bg-accent-violet/20 transition"
+                >
+                  {pl.platform} <ExternalLink className="h-2.5 w-2.5" />
+                </a>
+              ))
+            ) : (
+              (q.platforms ?? []).map((p) => (
+                <span key={p} className="rounded bg-accent-violet/10 px-2 py-0.5 text-[10px] text-accent-violet">{p}</span>
+              ))
+            )}
           </div>
           <div className="flex justify-end gap-2 pt-1">
             <button onClick={onAddToPath} className="btn-ghost text-sm px-4 py-2">

@@ -15,6 +15,8 @@ import {
   RefreshCw,
   Search,
   Sparkles,
+  Square,
+  Volume2,
   Wand2,
   X,
 } from 'lucide-react';
@@ -635,6 +637,7 @@ function ReviewRow({
 }) {
   const [detail, setDetail] = useState<ReviewDetail | null>(null);
   const [loading, setLoading] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
 
   useEffect(() => {
     if (!expanded || detail) return;
@@ -644,6 +647,57 @@ function ReviewRow({
       .catch(() => {})
       .finally(() => setLoading(false));
   }, [expanded, review.id, detail]);
+
+  useEffect(() => {
+    return () => {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
+
+  const buildSpeechText = (d: ReviewDetail) => {
+    const lines: string[] = [];
+    lines.push(`AI review score ${d.score} out of 100.`);
+    lines.push(d.overall);
+    if (d.strengths.length > 0) {
+      lines.push(`Strengths: ${d.strengths.join('. ')}`);
+    }
+    if (d.weaknesses.length > 0) {
+      lines.push(`Weaknesses: ${d.weaknesses.join('. ')}`);
+    }
+    if (d.lineComments.length > 0) {
+      lines.push('Line comments.');
+      for (const c of d.lineComments.slice(0, 8)) {
+        lines.push(`Line ${c.line}. ${c.comment}`);
+      }
+    }
+    return lines.join(' ');
+  };
+
+  const toggleSpeak = () => {
+    if (!detail) return;
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      toast.error('Text-to-speech is not supported in this browser');
+      return;
+    }
+
+    if (speaking) {
+      window.speechSynthesis.cancel();
+      setSpeaking(false);
+      return;
+    }
+
+    const utter = new SpeechSynthesisUtterance(buildSpeechText(detail));
+    utter.rate = 1;
+    utter.pitch = 1;
+    utter.onend = () => setSpeaking(false);
+    utter.onerror = () => setSpeaking(false);
+
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(utter);
+    setSpeaking(true);
+  };
 
   const sev = review.severityCounts;
 
@@ -707,6 +761,21 @@ function ReviewRow({
               )}
               {detail && (
                 <>
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={toggleSpeak}
+                      className={cn(
+                        'inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-medium transition',
+                        speaking
+                          ? 'bg-accent-rose/15 text-accent-rose hover:bg-accent-rose/25'
+                          : 'bg-accent-cyan/15 text-accent-cyan hover:bg-accent-cyan/25'
+                      )}
+                    >
+                      {speaking ? <Square className="h-3.5 w-3.5" /> : <Volume2 className="h-3.5 w-3.5" />}
+                      {speaking ? 'Stop Voice' : 'Play Voice'}
+                    </button>
+                  </div>
                   <p className="whitespace-pre-wrap text-xs leading-relaxed text-zinc-300">
                     {detail.overall}
                   </p>

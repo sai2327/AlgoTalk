@@ -105,14 +105,12 @@ export const createRecommendedGoalSchema = z
     topic: z.string().min(1).max(160),
     difficulty: z.enum(['Beginner', 'Intermediate', 'Advanced', 'Master']).default('Intermediate'),
     priority: z.enum(['P0', 'P1', 'P2']).default('P1'),
-    goalType: z.enum(['custom', 'recommended', 'company_prep', 'quest', 'ai_generated']).default('recommended'),
+    goalType: z.enum(['custom', 'recommended', 'company_prep', 'ai_generated']).default('recommended'),
     category: z
       .enum(['dsa', 'system_design', 'sql', 'dbms', 'fullstack', 'ai_ml', 'aptitude', 'company', 'other'])
       .default('other'),
     companyTarget: z.string().max(80).nullable().optional(),
     roleTarget: z.string().max(80).nullable().optional(),
-    questOrder: z.number().int().min(0).default(0),
-    isLocked: z.boolean().default(false),
     resources: z.array(goalResourceSchema).max(40).default([]),
     xpReward: z.number().int().min(0).max(10000).default(100),
     badgeKey: z.string().max(80).nullable().optional(),
@@ -140,14 +138,12 @@ export const updateRecommendedGoalSchema = z
     topic: z.string().min(1).max(160).optional(),
     difficulty: z.enum(['Beginner', 'Intermediate', 'Advanced', 'Master']).optional(),
     priority: z.enum(['P0', 'P1', 'P2']).optional(),
-    goalType: z.enum(['custom', 'recommended', 'company_prep', 'quest', 'ai_generated']).optional(),
+    goalType: z.enum(['custom', 'recommended', 'company_prep', 'ai_generated']).optional(),
     category: z
       .enum(['dsa', 'system_design', 'sql', 'dbms', 'fullstack', 'ai_ml', 'aptitude', 'company', 'other'])
       .optional(),
     companyTarget: z.string().max(80).nullable().optional(),
     roleTarget: z.string().max(80).nullable().optional(),
-    questOrder: z.number().int().min(0).optional(),
-    isLocked: z.boolean().optional(),
     resources: z.array(goalResourceSchema).max(40).optional(),
     xpReward: z.number().int().min(0).max(10000).optional(),
     badgeKey: z.string().max(80).nullable().optional(),

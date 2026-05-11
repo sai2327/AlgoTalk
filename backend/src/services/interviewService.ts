@@ -30,6 +30,11 @@ interface StartInput {
   company?: string;
 }
 
+interface StartFromQuestionInput {
+  notes?: string;
+  role?: InterviewRole;
+}
+
 export async function startSession(userId: string, input: StartInput) {
   const role = input.role ?? 'Generic';
   // If `topics` is supplied, derive the canonical "topic" string from it so
@@ -64,6 +69,55 @@ export async function startSession(userId: string, input: StartInput) {
       examples: problem.examples ?? [],
       expectedComplexity: problem.expectedComplexity ?? { time: '', space: '' },
       starterHint: problem.starterHint ?? '',
+    },
+    code: '',
+    language: 'python',
+    approachFeedbacks: [],
+    evaluation: null,
+    followUps: [],
+    status: 'in_progress',
+    startedAt: new Date(),
+  });
+
+  return sessionToJSON(session.toObject());
+}
+
+export async function startSessionFromQuestion(
+  userId: string,
+  question: {
+    title: string;
+    description: string;
+    constraints?: string;
+    examples?: Array<{ input?: string; output?: string; explanation?: string }>;
+    expectedComplexity?: { time?: string; space?: string };
+    hints?: string[];
+    topic?: string;
+    difficulty: InterviewDifficulty;
+  },
+  input: StartFromQuestionInput = {}
+) {
+  const role = input.role ?? 'Generic';
+
+  const session = await InterviewSession.create({
+    userId,
+    topic: (question.topic ?? question.title).trim().slice(0, 120),
+    difficulty: question.difficulty,
+    role,
+    notes: (input.notes ?? '').trim(),
+    problem: {
+      title: question.title,
+      statement: question.description,
+      constraints: question.constraints ?? '',
+      examples: (question.examples ?? []).map((e) => ({
+        input: e.input ?? '',
+        output: e.output ?? '',
+        explanation: e.explanation ?? '',
+      })),
+      expectedComplexity: {
+        time: question.expectedComplexity?.time ?? '',
+        space: question.expectedComplexity?.space ?? '',
+      },
+      starterHint: question.hints?.[0] ?? '',
     },
     code: '',
     language: 'python',

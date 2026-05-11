@@ -28,10 +28,10 @@ import {
 } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { Avatar } from '@/components/profile/Avatar';
-import { DifficultyArc } from '@/components/profile/DifficultyArc';
 import { ActivityHeatmap } from '@/components/profile/ActivityHeatmap';
 import { EditProfileDialog } from '@/components/profile/EditProfileDialog';
 import { BadgeGrid } from '@/components/profile/BadgeGrid';
+import { CodingProfile } from '@/components/profile/CodingProfile';
 import { api, ApiError } from '@/lib/api';
 import type { ProfileResponse, PublicProfile } from '@/types/profile';
 import type { Badge } from '@/types/badge';
@@ -234,57 +234,6 @@ export default function ProfilePage() {
             </motion.div>
           )}
 
-          {/* Difficulty + Goals row */}
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-            <section className="glass col-span-1 p-6 lg:col-span-2">
-              <div className="mb-4 flex items-center justify-between">
-                <h3 className="font-display text-lg font-semibold">Problem solving</h3>
-                <Link
-                  href="/problems"
-                  className="text-xs text-zinc-400 hover:text-accent-violet inline-flex items-center gap-1"
-                >
-                  Browse <ArrowUpRight className="h-3 w-3" />
-                </Link>
-              </div>
-              <DifficultyArc data={stats.byDifficulty} />
-            </section>
-
-            <section className="glass p-5">
-              <h3 className="font-display text-base font-semibold">At a glance</h3>
-              <ul className="mt-3 space-y-2.5 text-sm">
-                <Glance icon={Sparkles} label="Active goals" value={String(stats.goalsActive)} />
-                <Glance
-                  icon={CheckCircle2}
-                  label="Goals completed"
-                  value={String(stats.goalsCompleted)}
-                />
-                <Glance
-                  icon={Zap}
-                  label="Best runtime"
-                  value={stats.bestRuntimeMs ? `${stats.bestRuntimeMs}ms` : '—'}
-                />
-                <Glance icon={Flame} label="Active days" value={`${stats.activeDays} / 365`} />
-              </ul>
-              {stats.byLanguage.length > 0 && (
-                <div className="mt-5">
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-                    Languages used
-                  </div>
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {stats.byLanguage.map((l) => (
-                      <span
-                        key={l.language}
-                        className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-xs text-zinc-300"
-                      >
-                        {LANG_LABEL[l.language] ?? l.language}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </section>
-          </div>
-
           {/* Activity heatmap */}
           <section className="glass p-6">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -304,6 +253,9 @@ export default function ProfilePage() {
             </div>
             <ActivityHeatmap calendar={activityCalendar} />
           </section>
+
+          {/* Coding Profile - Platform Stats (Codolio-style) */}
+          <CodingProfile username={username!} />
 
           {/* Achievements */}
           {badges.length > 0 && (
@@ -573,25 +525,6 @@ function StatCard({
       <div className="text-[11px] uppercase tracking-wider text-zinc-500">{label}</div>
       {sub && <div className="mt-0.5 text-[10px] text-zinc-500">{sub}</div>}
     </div>
-  );
-}
-
-function Glance({
-  icon: Icon,
-  label,
-  value,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  label: string;
-  value: string;
-}) {
-  return (
-    <li className="flex items-center justify-between gap-3 text-sm">
-      <span className="flex items-center gap-2 text-zinc-400">
-        <Icon className="h-3.5 w-3.5" /> {label}
-      </span>
-      <span className="font-mono tabular-nums text-zinc-100">{value}</span>
-    </li>
   );
 }
 

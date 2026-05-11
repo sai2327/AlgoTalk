@@ -305,6 +305,7 @@ function QuestionFormDialog({
     tags: '',
     companies: '',
     platforms: '',
+    platformLinks: [] as Array<{ platform: string; url: string; problemId: string }>,
     constraints: '',
     hints: '',
     solution: '',
@@ -329,6 +330,11 @@ function QuestionFormDialog({
           tags: (q.tags ?? []).join(', '),
           companies: (q.companies ?? []).join(', '),
           platforms: (q.platforms ?? []).join(', '),
+          platformLinks: (q.platformLinks ?? []).map((l: any) => ({
+            platform: l.platform ?? '',
+            url: l.url ?? '',
+            problemId: l.problemId ?? '',
+          })),
           constraints: q.constraints ?? '',
           hints: (q.hints ?? []).join('\n'),
           solution: q.solution ?? '',
@@ -358,6 +364,7 @@ function QuestionFormDialog({
       tags: form.tags ? form.tags.split(',').map((t) => t.trim()).filter(Boolean) : [],
       companies: form.companies ? form.companies.split(',').map((t) => t.trim()).filter(Boolean) : [],
       platforms: form.platforms ? form.platforms.split(',').map((t) => t.trim()).filter(Boolean) : [],
+      platformLinks: form.platformLinks.filter((l) => l.platform && l.url),
       constraints: form.constraints || undefined,
       hints: form.hints ? form.hints.split('\n').map((h) => h.trim()).filter(Boolean) : [],
       solution: form.solution || undefined,
@@ -435,6 +442,64 @@ function QuestionFormDialog({
               <label className="mb-1 block text-sm font-medium text-zinc-300">Tags (comma-separated)</label>
               <input value={form.tags} onChange={(e) => setForm({ ...form, tags: e.target.value })} placeholder="Arrays, Hash Table" className="input-base" />
             </div>
+          </div>
+
+          {/* Platform Links */}
+          <div>
+            <label className="mb-1 block text-sm font-medium text-zinc-300">Platform Problem Links</label>
+            <div className="space-y-2">
+              {form.platformLinks.map((link, idx) => (
+                <div key={idx} className="flex items-center gap-2">
+                  <input
+                    value={link.platform}
+                    onChange={(e) => {
+                      const links = [...form.platformLinks];
+                      links[idx] = { ...links[idx], platform: e.target.value };
+                      setForm({ ...form, platformLinks: links });
+                    }}
+                    placeholder="LeetCode"
+                    className="input-base w-28"
+                  />
+                  <input
+                    value={link.url}
+                    onChange={(e) => {
+                      const links = [...form.platformLinks];
+                      links[idx] = { ...links[idx], url: e.target.value };
+                      setForm({ ...form, platformLinks: links });
+                    }}
+                    placeholder="https://leetcode.com/problems/two-sum/"
+                    className="input-base flex-1"
+                  />
+                  <input
+                    value={link.problemId}
+                    onChange={(e) => {
+                      const links = [...form.platformLinks];
+                      links[idx] = { ...links[idx], problemId: e.target.value };
+                      setForm({ ...form, platformLinks: links });
+                    }}
+                    placeholder="ID"
+                    className="input-base w-16"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setForm({ ...form, platformLinks: form.platformLinks.filter((_, i) => i !== idx) })}
+                    className="text-zinc-500 hover:text-accent-rose transition"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              ))}
+              <button
+                type="button"
+                onClick={() => setForm({ ...form, platformLinks: [...form.platformLinks, { platform: '', url: '', problemId: '' }] })}
+                className="btn-ghost text-xs"
+              >
+                <Plus className="h-3 w-3" /> Add Platform Link
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-4">
             <div>
               <label className="mb-1 block text-sm font-medium text-zinc-300">Constraints</label>
               <input value={form.constraints} onChange={(e) => setForm({ ...form, constraints: e.target.value })} placeholder="1 ≤ n ≤ 10^5" className="input-base" />

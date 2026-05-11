@@ -211,7 +211,7 @@ export async function generateContestReport(userId: string, contestId: string, o
   // Sanitize / clamp lengths defensively.
   const sanitized = {
     summary: typeof aiOut.summary === 'string' ? aiOut.summary.slice(0, 400) : '',
-    whatHappened: typeof aiOut.whatHappened === 'string' ? aiOut.whatHappened.slice(0, 1200) : '',
+    whatHappened: typeof aiOut.whatHappened === 'string' ? aiOut.whatHappened.slice(0, 2000) : '',
     whatYouDidWell: Array.isArray(aiOut.whatYouDidWell) ? aiOut.whatYouDidWell.slice(0, 4) : [],
     whereYouStruggled: Array.isArray(aiOut.whereYouStruggled)
       ? aiOut.whereYouStruggled.slice(0, 5)
@@ -222,7 +222,11 @@ export async function generateContestReport(userId: string, contestId: string, o
     howToImprove: Array.isArray(aiOut.howToImprove) ? aiOut.howToImprove.slice(0, 5) : [],
     whatToLearnNext: Array.isArray(aiOut.whatToLearnNext) ? aiOut.whatToLearnNext.slice(0, 4) : [],
     practicePlan7Days: Array.isArray(aiOut.practicePlan7Days)
-      ? aiOut.practicePlan7Days.slice(0, 7)
+      ? aiOut.practicePlan7Days.slice(0, 7).map((d: any) => ({
+          day: d.day,
+          focus: typeof d.focus === 'string' ? d.focus.slice(0, 200) : '',
+          problems: Array.isArray(d.problems) ? d.problems.slice(0, 3) : [],
+        }))
       : [],
     predictedRatingChange:
       typeof aiOut.predictedRatingChange === 'string' ? aiOut.predictedRatingChange.slice(0, 80) : '',
@@ -232,7 +236,69 @@ export async function generateContestReport(userId: string, contestId: string, o
         : '',
     // Learning resources go through the same allowlist + dedupe used by code
     // review so a hallucinated link in one place can never leak into another.
-    resources: sanitizeResources(aiOut.resources, { max: 6 }),
+    resources: sanitizeResources(aiOut.resources, { max: 8 }),
+
+    // Deep analysis fields
+    problemBreakdowns: Array.isArray(aiOut.problemBreakdowns)
+      ? aiOut.problemBreakdowns.slice(0, 10).map((pb: any) => ({
+          index: typeof pb.index === 'string' ? pb.index.slice(0, 5) : '',
+          title: typeof pb.title === 'string' ? pb.title.slice(0, 200) : '',
+          status: typeof pb.status === 'string' ? pb.status.slice(0, 20) : 'not_attempted',
+          timeSpentMinutes: typeof pb.timeSpentMinutes === 'number' ? pb.timeSpentMinutes : 0,
+          debuggingJourney: typeof pb.debuggingJourney === 'string' ? pb.debuggingJourney.slice(0, 2000) : '',
+          optimalApproach: typeof pb.optimalApproach === 'string' ? pb.optimalApproach.slice(0, 1500) : '',
+          alternativeApproaches: Array.isArray(pb.alternativeApproaches)
+            ? pb.alternativeApproaches.slice(0, 3).map((a: any) => String(a).slice(0, 800))
+            : [],
+          easyWayToSolve: typeof pb.easyWayToSolve === 'string' ? pb.easyWayToSolve.slice(0, 1500) : '',
+          thinkingProcess: typeof pb.thinkingProcess === 'string' ? pb.thinkingProcess.slice(0, 1500) : '',
+          keyInsight: typeof pb.keyInsight === 'string' ? pb.keyInsight.slice(0, 500) : '',
+          commonMistakes: Array.isArray(pb.commonMistakes)
+            ? pb.commonMistakes.slice(0, 5).map((m: any) => String(m).slice(0, 300))
+            : [],
+          algorithmUsed: typeof pb.algorithmUsed === 'string' ? pb.algorithmUsed.slice(0, 100) : '',
+          prerequisiteTopics: Array.isArray(pb.prerequisiteTopics)
+            ? pb.prerequisiteTopics.slice(0, 6).map((t: any) => String(t).slice(0, 80))
+            : [],
+          codeReview: typeof pb.codeReview === 'string' ? pb.codeReview.slice(0, 1500) : '',
+        }))
+      : [],
+    algorithmRoadmap: aiOut.algorithmRoadmap && typeof aiOut.algorithmRoadmap === 'object'
+      ? {
+          currentLevel: typeof aiOut.algorithmRoadmap.currentLevel === 'string'
+            ? aiOut.algorithmRoadmap.currentLevel.slice(0, 500) : '',
+          immediateGaps: Array.isArray(aiOut.algorithmRoadmap.immediateGaps)
+            ? aiOut.algorithmRoadmap.immediateGaps.slice(0, 6).map((g: any) => String(g).slice(0, 150))
+            : [],
+          structuredPath: Array.isArray(aiOut.algorithmRoadmap.structuredPath)
+            ? aiOut.algorithmRoadmap.structuredPath.slice(0, 6).map((s: any) => ({
+                order: typeof s.order === 'number' ? s.order : 0,
+                topic: typeof s.topic === 'string' ? s.topic.slice(0, 100) : '',
+                why: typeof s.why === 'string' ? s.why.slice(0, 300) : '',
+                prerequisites: Array.isArray(s.prerequisites)
+                  ? s.prerequisites.slice(0, 4).map((p: any) => String(p).slice(0, 80))
+                  : [],
+                estimatedHours: typeof s.estimatedHours === 'number' ? s.estimatedHours : 4,
+                keyConceptsToLearn: Array.isArray(s.keyConceptsToLearn)
+                  ? s.keyConceptsToLearn.slice(0, 6).map((c: any) => String(c).slice(0, 120))
+                  : [],
+                practiceStrategy: typeof s.practiceStrategy === 'string' ? s.practiceStrategy.slice(0, 500) : '',
+              }))
+            : [],
+        }
+      : {},
+    thinkingFramework: aiOut.thinkingFramework && typeof aiOut.thinkingFramework === 'object'
+      ? {
+          patternRecognition: typeof aiOut.thinkingFramework.patternRecognition === 'string'
+            ? aiOut.thinkingFramework.patternRecognition.slice(0, 1500) : '',
+          approachMethodology: typeof aiOut.thinkingFramework.approachMethodology === 'string'
+            ? aiOut.thinkingFramework.approachMethodology.slice(0, 1500) : '',
+          timeManagement: typeof aiOut.thinkingFramework.timeManagement === 'string'
+            ? aiOut.thinkingFramework.timeManagement.slice(0, 1000) : '',
+          debuggingStrategy: typeof aiOut.thinkingFramework.debuggingStrategy === 'string'
+            ? aiOut.thinkingFramework.debuggingStrategy.slice(0, 1000) : '',
+        }
+      : {},
   };
 
   const saved = await ContestReport.findOneAndUpdate(

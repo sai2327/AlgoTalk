@@ -29,6 +29,14 @@ const moduleSchema = new Schema(
     actualMinutes: { type: Number, default: 0 },
     quizScore: { type: Number, default: null },
     problemSlugs: { type: [String], default: [] },
+    problemReferences: {
+      type: [{
+        title: { type: String, required: true },
+        platform: { type: String, required: true },
+        url: { type: String, required: true },
+      }],
+      default: [],
+    },
     problemsSolved: { type: Number, default: 0 },
     completedAt: { type: Date, default: null },
     dueDate: { type: Date, default: null },
@@ -36,7 +44,7 @@ const moduleSchema = new Schema(
   { _id: false }
 );
 
-export const GOAL_TYPES = ['custom', 'recommended', 'company_prep', 'quest', 'ai_generated'] as const;
+export const GOAL_TYPES = ['custom', 'recommended', 'company_prep', 'ai_generated'] as const;
 export type GoalType = (typeof GOAL_TYPES)[number];
 
 export const GOAL_CATEGORIES = [
@@ -75,11 +83,6 @@ const goalSchema = new Schema(
     },
     companyTarget: { type: String, default: null },   // e.g. "Google"
     roleTarget: { type: String, default: null },      // e.g. "SDE-1"
-
-    // ── Quest fields ─────────────────────────────────────────────────
-    questOrder: { type: Number, default: 0 },
-    isLocked: { type: Boolean, default: false },
-    prerequisiteGoalId: { type: Schema.Types.ObjectId, ref: 'Goal', default: null },
 
     // ── AI plan provenance ────────────────────────────────────────────
     aiPlanSource: { type: String, default: null },
@@ -151,9 +154,6 @@ export const goalToJSON = (g: any) => ({
   category: g.category ?? 'other',
   companyTarget: g.companyTarget ?? null,
   roleTarget: g.roleTarget ?? null,
-  questOrder: g.questOrder ?? 0,
-  isLocked: g.isLocked ?? false,
-  prerequisiteGoalId: g.prerequisiteGoalId ? String(g.prerequisiteGoalId) : null,
   aiPlanSource: g.aiPlanSource ?? null,
   sourcePrompt: g.sourcePrompt ?? '',
   resources: (g.resources ?? []).map((r: any) => ({
@@ -176,6 +176,7 @@ export const goalToJSON = (g: any) => ({
     actualMinutes: m.actualMinutes,
     quizScore: m.quizScore,
     problemSlugs: m.problemSlugs ?? [],
+    problemReferences: m.problemReferences ?? [],
     problemsSolved: m.problemsSolved,
     completedAt: m.completedAt,
     dueDate: m.dueDate,

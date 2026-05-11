@@ -7,14 +7,11 @@ import {
   ArrowRight,
   BookOpen,
   Building2,
-  ChevronRight,
   Clock,
-  Gamepad2,
   Layers3,
   Sparkles,
   Star,
   Target,
-  Trophy,
   Zap,
   Lock,
   TrendingUp,
@@ -52,14 +49,13 @@ const INTERVIEW_CATEGORIES = [
 ];
 
 export function ProblemsHeroCards() {
-  const { quests, questTemplates, fetchQuests, recommended, fetchRecommended, enrollInGoal } = useGoals();
+  const { recommended, fetchRecommended, enrollInGoal } = useGoals();
   const [activeCompany, setActiveCompany] = useState(0);
   const [enrolling, setEnrolling] = useState<string | null>(null);
 
   useEffect(() => {
-    fetchQuests().catch(() => undefined);
     fetchRecommended().catch(() => undefined);
-  }, [fetchQuests, fetchRecommended]);
+  }, [fetchRecommended]);
 
   // Cycle companies every 3s
   useEffect(() => {
@@ -79,7 +75,6 @@ export function ProblemsHeroCards() {
     }
   };
 
-  const questCount = questTemplates.length || 12;
   const recommendedCount = recommended.length || 25;
 
   return (
@@ -166,7 +161,7 @@ export function ProblemsHeroCards() {
                     </div>
                     <motion.div whileHover={{ scale: 1.05, x: 2 }} whileTap={{ scale: 0.95 }}>
                       <Link
-                        href={`/problems/company/${COMPANIES[activeCompany].name.toLowerCase()}`}
+                        href={`/interview?company=${encodeURIComponent(COMPANIES[activeCompany].name)}`}
                         className="flex items-center gap-1 rounded-lg bg-accent-violet/15 px-3 py-1.5 text-xs font-medium text-accent-violet transition hover:bg-accent-violet/25 hover:shadow-sm hover:shadow-accent-violet/20"
                       >
                         Practice <ArrowRight className="h-3 w-3" />
@@ -215,10 +210,10 @@ export function ProblemsHeroCards() {
             <div className="border-t border-white/5 px-5 py-3">
               <motion.div whileHover={{ x: 4 }} transition={{ type: 'spring', stiffness: 300 }}>
                 <Link
-                  href="/problems/companies"
+                  href="/interview"
                   className="group flex items-center justify-between text-sm font-medium text-accent-violet transition hover:text-accent-violet/80"
                 >
-                  <span>Browse all companies</span>
+                  <span>Browse all interview questions</span>
                   <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
                 </Link>
               </motion.div>
@@ -226,90 +221,13 @@ export function ProblemsHeroCards() {
           </div>
         </motion.div>
 
-        {/* ─── RIGHT: Quests + Recommended Goals Panel ─── */}
+        {/* ─── RIGHT: Recommended Goals Panel ─── */}
         <motion.div
           initial={{ opacity: 0, x: 12 }}
           animate={{ opacity: 1, x: 0 }}
           transition={{ duration: 0.4, delay: 0.08 }}
           className="flex flex-col gap-4"
         >
-          {/* ── Quests Card ── */}
-          <div className="glass overflow-hidden rounded-xl border border-white/10 bg-gradient-to-br from-emerald-500/10 via-bg-card to-bg-card">
-            <div className="flex items-center justify-between border-b border-white/5 px-5 py-3">
-              <div className="flex items-center gap-3">
-                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-accent-emerald to-teal-600 shadow-lg">
-                  <Gamepad2 className="h-4 w-4 text-white" />
-                </div>
-                <div>
-                  <h3 className="font-display text-sm font-bold text-zinc-100">Quests</h3>
-                  <p className="text-[10px] text-zinc-500">Topic progression with XP rewards</p>
-                </div>
-              </div>
-              <span className="inline-flex items-center gap-1 rounded-full border border-accent-emerald/25 bg-accent-emerald/10 px-2 py-0.5 text-[10px] font-semibold text-accent-emerald">
-                <Trophy className="h-3 w-3" /> {questCount} quests
-              </span>
-            </div>
-
-            <div className="px-5 py-3">
-              {/* Active quests */}
-              {quests.length > 0 && (
-                <div className="mb-3">
-                  <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-accent-emerald">Your Active Quests</div>
-                  <div className="space-y-1.5">
-                    {quests.slice(0, 2).map((q) => (
-                      <motion.div key={q.id} whileHover={{ scale: 1.02, x: 4 }} transition={{ type: 'spring', stiffness: 400, damping: 25 }}>
-                        <Link href={`/goals/${q.id}`} className="group flex items-center gap-2.5 rounded-lg border border-white/5 bg-white/[0.02] px-3 py-2 transition-all hover:border-accent-emerald/30 hover:shadow-sm hover:shadow-accent-emerald/10">
-                          <span className="text-lg transition-transform group-hover:scale-125">{q.icon}</span>
-                          <div className="flex-1 min-w-0">
-                            <div className="truncate text-xs font-medium text-zinc-200 group-hover:text-accent-emerald transition-colors">{q.name}</div>
-                            <div className="flex items-center gap-2 text-[10px] text-zinc-500">
-                              <span>{q.modules.length} stages</span>
-                              <span className="text-accent-emerald">{q.progress}%</span>
-                            </div>
-                          </div>
-                          <div className="h-1 w-16 overflow-hidden rounded-full bg-white/5">
-                            <motion.div
-                              className="h-full rounded-full bg-accent-emerald"
-                              initial={{ width: 0 }}
-                              animate={{ width: `${q.progress}%` }}
-                              transition={{ duration: 1, ease: 'easeOut' }}
-                            />
-                          </div>
-                          <ChevronRight className="h-3.5 w-3.5 text-zinc-600 transition-all group-hover:text-accent-emerald group-hover:translate-x-0.5" />
-                        </Link>
-                      </motion.div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Quest templates preview */}
-              <div className="flex flex-wrap gap-1.5">
-                {(questTemplates.length > 0 ? questTemplates : []).slice(0, 4).map((q) => (
-                  <motion.span
-                    key={q.id}
-                    whileHover={{ scale: 1.08, y: -1 }}
-                    className="inline-flex cursor-default items-center gap-1 rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-1 text-[10px] text-zinc-400 transition-colors hover:border-accent-emerald/25 hover:bg-accent-emerald/5 hover:text-accent-emerald"
-                  >
-                    {q.icon} {q.name.replace(/Quest:?\s*/i, '').slice(0, 20)}
-                  </motion.span>
-                ))}
-                {questTemplates.length > 4 && (
-                  <span className="inline-flex items-center rounded-full border border-white/10 bg-white/[0.03] px-2 py-1 text-[10px] text-zinc-500">+{questTemplates.length - 4} more</span>
-                )}
-              </div>
-            </div>
-
-            <div className="border-t border-white/5 px-5 py-2.5">
-              <motion.div whileHover={{ x: 4 }} transition={{ type: 'spring', stiffness: 300 }}>
-                <Link href="/quests" className="group flex items-center justify-between text-xs font-medium text-accent-emerald transition hover:text-accent-emerald/80">
-                  <span>Browse all quests</span>
-                  <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
-                </Link>
-              </motion.div>
-            </div>
-          </div>
-
           {/* ── Recommended Goals Card ── */}
           <div className="glass overflow-hidden rounded-xl border border-white/10 bg-gradient-to-br from-fuchsia-500/10 via-bg-card to-bg-card">
             <div className="flex items-center justify-between border-b border-white/5 px-5 py-3">

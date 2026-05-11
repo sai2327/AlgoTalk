@@ -41,6 +41,46 @@ export interface ContestRegistrationItem {
   contest: Contest;
 }
 
+export interface ProblemBreakdown {
+  index: string;
+  title: string;
+  status: string;
+  timeSpentMinutes: number;
+  debuggingJourney: string;
+  optimalApproach: string;
+  alternativeApproaches: string[];
+  easyWayToSolve: string;
+  thinkingProcess: string;
+  keyInsight: string;
+  commonMistakes: string[];
+  algorithmUsed: string;
+  prerequisiteTopics: string[];
+  codeReview: string;
+}
+
+export interface RoadmapStep {
+  order: number;
+  topic: string;
+  why: string;
+  prerequisites: string[];
+  estimatedHours: number;
+  keyConceptsToLearn: string[];
+  practiceStrategy: string;
+}
+
+export interface AlgorithmRoadmap {
+  currentLevel: string;
+  immediateGaps: string[];
+  structuredPath: RoadmapStep[];
+}
+
+export interface ThinkingFramework {
+  patternRecognition: string;
+  approachMethodology: string;
+  timeManagement: string;
+  debuggingStrategy: string;
+}
+
 export interface ContestReport {
   id: string;
   contestId: string;
@@ -63,6 +103,7 @@ export interface ContestReport {
   }>;
   practicePlan7Days: Array<{
     day: number;
+    focus: string;
     problems: Array<{
       platform: string;
       url: string;
@@ -81,6 +122,9 @@ export interface ContestReport {
     topic: string;
     why: string;
   }>;
+  problemBreakdowns?: ProblemBreakdown[];
+  algorithmRoadmap?: AlgorithmRoadmap | null;
+  thinkingFramework?: ThinkingFramework | null;
   generatedBy: string;
   createdAt: string;
   actualRatingChange?: number | null;

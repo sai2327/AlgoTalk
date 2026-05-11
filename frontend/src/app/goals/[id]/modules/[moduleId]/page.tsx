@@ -49,7 +49,7 @@ export default function ModuleLearningPage() {
 
   const [goal, setGoal] = useState<Goal | null>(storeGoal ?? null);
   const [content, setContent] = useState<LearningContent | null>(null);
-  const [tab, setTab] = useState<Tab>(storeGoal?.goalType === 'quest' ? 'problems' : 'concepts');
+  const [tab, setTab] = useState<Tab>('concepts');
   const [loadingGoal, setLoadingGoal] = useState(!storeGoal);
   const [loadingContent, setLoadingContent] = useState(true);
   const [regenerating, setRegenerating] = useState(false);
@@ -73,7 +73,6 @@ export default function ModuleLearningPage() {
         if (cancelled) return;
         setGoal(r.goal);
         upsert(r.goal);
-        if (r.goal.goalType === 'quest') setTab('problems');
       })
       .catch((e) => {
         if (cancelled) return;
@@ -86,28 +85,38 @@ export default function ModuleLearningPage() {
     };
   }, [goalId, storeGoal, upsert, router]);
 
-  // Load content (triggers Gemini if missing) — skip for quest goals
+  // Load content (triggers Gemini if missing) — retries once on transient errors
   useEffect(() => {
     if (!goalId || !moduleId) return;
-    // Quest goals have no learning content (no concepts/examples/quiz)
-    if (goal?.goalType === 'quest') {
-      setLoadingContent(false);
-      return;
-    }
     let cancelled = false;
     setLoadingContent(true);
-    api<{ content: LearningContent }>(`/goals/${goalId}/modules/${moduleId}/content`, {
-      auth: true,
-    })
-      .then((r) => {
-        if (!cancelled) setContent(r.content);
+    let attempts = 0;
+    const maxAttempts = 2;
+
+    const load = () => {
+      attempts++;
+      api<{ content: LearningContent }>(`/goals/${goalId}/modules/${moduleId}/content`, {
+        auth: true,
       })
-      .catch((e) => {
-        if (!cancelled) {
-          toast.error(e instanceof ApiError ? e.message : 'Could not load module content');
-        }
-      })
-      .finally(() => !cancelled && setLoadingContent(false));
+        .then((r) => {
+          if (!cancelled) setContent(r.content);
+        })
+        .catch((e) => {
+          if (cancelled) return;
+          const msg = e instanceof ApiError ? e.message : '';
+          const isTransient = /quota|unavailable|502|429|rate limit/i.test(msg);
+          if (isTransient && attempts < maxAttempts) {
+            setTimeout(load, 2000);
+            return;
+          }
+          toast.error(msg || 'Could not load module content');
+        })
+        .finally(() => {
+          if (!cancelled && attempts >= maxAttempts) setLoadingContent(false);
+          else if (!cancelled) setLoadingContent(false);
+        });
+    };
+    load();
     return () => {
       cancelled = true;
     };
@@ -122,9 +131,6 @@ export default function ModuleLearningPage() {
     () => (goal && mod ? goal.modules.findIndex((m) => m.moduleId === mod.moduleId) : -1),
     [goal, mod]
   );
-
-  // Quest-type goals only have problems — no concepts/examples/quiz
-  const isQuest = goal?.goalType === 'quest';
 
   const prevModule = goal && moduleIndex > 0 ? goal.modules[moduleIndex - 1] : null;
   const nextModule =
@@ -296,25 +302,21 @@ export default function ModuleLearningPage() {
 
       {/* Tabs */}
       <div className="mb-5 flex flex-wrap items-center gap-1 border-b border-white/5">
-        {!isQuest && (
-          <>
-            <TabButton active={tab === 'concepts'} onClick={() => setTab('concepts')} icon={BookOpen}>
-              Concepts
-            </TabButton>
-            <TabButton active={tab === 'examples'} onClick={() => setTab('examples')} icon={Lightbulb}>
-              Examples
-              {content?.examples.length ? (
-                <span className="ml-1 text-xs text-zinc-500">({content.examples.length})</span>
-              ) : null}
-            </TabButton>
-            <TabButton active={tab === 'quiz'} onClick={() => setTab('quiz')} icon={HelpCircle}>
-              Quiz
-              {content?.questionCount ? (
-                <span className="ml-1 text-xs text-zinc-500">({content.questionCount})</span>
-              ) : null}
-            </TabButton>
-          </>
-        )}
+        <TabButton active={tab === 'concepts'} onClick={() => setTab('concepts')} icon={BookOpen}>
+          Concepts
+        </TabButton>
+        <TabButton active={tab === 'examples'} onClick={() => setTab('examples')} icon={Lightbulb}>
+          Examples
+          {content?.examples.length ? (
+            <span className="ml-1 text-xs text-zinc-500">({content.examples.length})</span>
+          ) : null}
+        </TabButton>
+        <TabButton active={tab === 'quiz'} onClick={() => setTab('quiz')} icon={HelpCircle}>
+          Quiz
+          {content?.questionCount ? (
+            <span className="ml-1 text-xs text-zinc-500">({content.questionCount})</span>
+          ) : null}
+        </TabButton>
         <TabButton active={tab === 'problems'} onClick={() => setTab('problems')} icon={Code2}>
           Problems
           {(mod.problemSlugs?.length ?? 0) > 0 && (
@@ -323,33 +325,51 @@ export default function ModuleLearningPage() {
             </span>
           )}
         </TabButton>
-        {!isQuest && (
-          <div className="ml-auto pb-2">
-            <button
-              onClick={handleRegenerate}
-              disabled={regenerating || loadingContent}
-              className="btn-ghost text-xs"
-              title="Regenerate this module's content with Gemini"
-            >
-              {regenerating ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <RotateCcw className="h-3.5 w-3.5" />
-              )}
-              Regenerate
-            </button>
-          </div>
-        )}
+        <div className="ml-auto pb-2">
+          <button
+            onClick={handleRegenerate}
+            disabled={regenerating || loadingContent}
+            className="btn-ghost text-xs"
+            title="Regenerate this module's content with Gemini"
+          >
+            {regenerating ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <RotateCcw className="h-3.5 w-3.5" />
+            )}
+            Regenerate
+          </button>
+        </div>
       </div>
 
       {/* Content */}
       {tab === 'problems' ? (
-        <ModuleProblemsTab goalId={goal.id} moduleId={mod.moduleId} />
+        <ModuleProblemsTab goalId={goal.id} moduleId={mod.moduleId} problemReferences={mod.problemReferences ?? []} />
       ) : loadingContent ? (
         <ContentLoading />
       ) : !content ? (
-        <div className="glass p-8 text-center text-zinc-400">
-          Failed to load content. Try the Regenerate button above.
+        <div className="glass flex flex-col items-center gap-4 p-8 text-center">
+          <div className="rounded-full bg-amber-500/10 p-3">
+            <Sparkles className="h-6 w-6 text-amber-400" />
+          </div>
+          <div>
+            <p className="font-medium text-zinc-200">Content not yet generated</p>
+            <p className="mt-1 text-sm text-zinc-500">
+              Click &quot;Regenerate&quot; to generate concepts, examples, and quiz with AI.
+            </p>
+          </div>
+          <button
+            onClick={handleRegenerate}
+            disabled={regenerating}
+            className="btn-primary text-sm px-6 py-2"
+          >
+            {regenerating ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Sparkles className="h-4 w-4" />
+            )}
+            Generate Content
+          </button>
         </div>
       ) : tab === 'concepts' ? (
         <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="glass p-6 md:p-8">
@@ -573,9 +593,17 @@ interface ModuleProblem {
   difficulty: 'Easy' | 'Medium' | 'Hard';
   tags: string[];
   solved: boolean;
+  platform?: string;
+  platformUrl?: string;
 }
 
-function ModuleProblemsTab({ goalId, moduleId }: { goalId: string; moduleId: string }) {
+interface ProblemReference {
+  title: string;
+  platform: string;
+  url: string;
+}
+
+function ModuleProblemsTab({ goalId, moduleId, problemReferences }: { goalId: string; moduleId: string; problemReferences: ProblemReference[] }) {
   const [problems, setProblems] = useState<ModuleProblem[]>([]);
   const [solved, setSolved] = useState(0);
   const [total, setTotal] = useState(0);
@@ -606,19 +634,6 @@ function ModuleProblemsTab({ goalId, moduleId }: { goalId: string; moduleId: str
     );
   }
 
-  if (problems.length === 0) {
-    return (
-      <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="glass p-6">
-        <div className="mb-3 flex items-center gap-2 text-xs font-medium text-accent-cyan">
-          <Code2 className="h-3.5 w-3.5" /> Practice Problems
-        </div>
-        <div className="rounded-xl border border-dashed border-white/10 p-6 text-center text-sm text-zinc-500">
-          No practice problems assigned to this module yet.
-        </div>
-      </motion.div>
-    );
-  }
-
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="glass p-6">
       <div className="mb-3 flex items-center justify-between">
@@ -631,67 +646,121 @@ function ModuleProblemsTab({ goalId, moduleId }: { goalId: string; moduleId: str
         </div>
       </div>
 
-      {/* Progress bar */}
-      <div className="mb-4 h-1.5 w-full overflow-hidden rounded-full bg-white/5">
-        <div
-          className="h-full rounded-full bg-gradient-to-r from-accent-emerald to-accent-cyan transition-all"
-          style={{ width: `${total > 0 ? (solved / total) * 100 : 0}%` }}
-        />
-      </div>
+      {problems.length > 0 ? (
+        <>
+          {/* Progress bar */}
+          <div className="mb-4 h-1.5 w-full overflow-hidden rounded-full bg-white/5">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-accent-emerald to-accent-cyan transition-all"
+              style={{ width: `${total > 0 ? (solved / total) * 100 : 0}%` }}
+            />
+          </div>
 
-      <p className="mb-4 text-sm text-zinc-400">
-        Solve these problems to reinforce the concepts in this module. All problems must be solved to mark this module as complete.
-      </p>
+          <p className="mb-4 text-sm text-zinc-400">
+            Solve these problems to reinforce the concepts in this module. All problems must be solved to mark this module as complete.
+          </p>
 
-      <div className="space-y-2">
-        {problems.map((p) => (
-          <Link
-            key={p.slug}
-            href={`/solve/${p.slug}`}
-            className={cn(
-              'flex items-center justify-between rounded-xl border p-3 text-sm transition',
-              p.solved
-                ? 'border-accent-emerald/20 bg-accent-emerald/5 hover:bg-accent-emerald/10'
-                : 'border-white/10 bg-white/[0.02] hover:bg-white/5'
-            )}
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              {p.solved ? (
-                <CheckCircle2 className="h-4 w-4 shrink-0 text-accent-emerald" />
-              ) : (
-                <Code2 className="h-4 w-4 shrink-0 text-zinc-500" />
-              )}
-              <div className="min-w-0">
-                <div className={cn('font-medium truncate', p.solved ? 'text-zinc-300' : 'text-zinc-200')}>
-                  {p.title}
-                </div>
-                {p.tags.length > 0 && (
-                  <div className="mt-0.5 flex flex-wrap gap-1">
-                    {p.tags.slice(0, 3).map((t) => (
-                      <span key={t} className="rounded-full border border-white/5 bg-white/[0.03] px-1.5 py-0.5 text-[9px] text-zinc-500">
-                        {t}
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <span
+          <div className="space-y-2">
+            {problems.map((p) => (
+              <div
+                key={p.slug}
                 className={cn(
-                  'rounded-full border px-1.5 py-0.5 text-[10px] font-medium uppercase',
-                  p.difficulty === 'Easy' && 'border-accent-emerald/30 bg-accent-emerald/10 text-accent-emerald',
-                  p.difficulty === 'Medium' && 'border-amber-500/30 bg-amber-500/10 text-amber-300',
-                  p.difficulty === 'Hard' && 'border-accent-rose/30 bg-accent-rose/10 text-accent-rose'
+                  'flex items-center justify-between rounded-xl border p-3 text-sm transition',
+                  p.solved
+                    ? 'border-accent-emerald/20 bg-accent-emerald/5'
+                    : 'border-white/10 bg-white/[0.02]'
                 )}
               >
-                {p.difficulty}
-              </span>
-              <ExternalLink className="h-3.5 w-3.5 text-zinc-500" />
-            </div>
-          </Link>
-        ))}
-      </div>
+                <Link
+                  href={`/solve/${p.slug}`}
+                  className="flex items-center gap-3 min-w-0 flex-1 hover:opacity-80 transition"
+                >
+                  {p.solved ? (
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-accent-emerald" />
+                  ) : (
+                    <Code2 className="h-4 w-4 shrink-0 text-zinc-500" />
+                  )}
+                  <div className="min-w-0">
+                    <div className={cn('font-medium truncate', p.solved ? 'text-zinc-300' : 'text-zinc-200')}>
+                      {p.title}
+                    </div>
+                    {p.tags.length > 0 && (
+                      <div className="mt-0.5 flex flex-wrap gap-1">
+                        {p.tags.slice(0, 3).map((t) => (
+                          <span key={t} className="rounded-full border border-white/5 bg-white/[0.03] px-1.5 py-0.5 text-[9px] text-zinc-500">
+                            {t}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </Link>
+                <div className="flex items-center gap-2 shrink-0">
+                  {p.platform && (
+                    <span className="rounded-full border border-white/10 bg-white/[0.03] px-1.5 py-0.5 text-[9px] text-zinc-400">
+                      {p.platform}
+                    </span>
+                  )}
+                  <span
+                    className={cn(
+                      'rounded-full border px-1.5 py-0.5 text-[10px] font-medium uppercase',
+                      p.difficulty === 'Easy' && 'border-accent-emerald/30 bg-accent-emerald/10 text-accent-emerald',
+                      p.difficulty === 'Medium' && 'border-amber-500/30 bg-amber-500/10 text-amber-300',
+                      p.difficulty === 'Hard' && 'border-accent-rose/30 bg-accent-rose/10 text-accent-rose'
+                    )}
+                  >
+                    {p.difficulty}
+                  </span>
+                  {p.platformUrl && (
+                    <a
+                      href={p.platformUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="rounded-md border border-white/10 p-1 hover:border-accent-cyan/30 hover:bg-accent-cyan/5 transition"
+                      title={`Solve on ${p.platform || 'platform'}`}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <ExternalLink className="h-3.5 w-3.5 text-accent-cyan" />
+                    </a>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </>
+      ) : (
+        <div className="rounded-xl border border-dashed border-white/10 p-6 text-center text-sm text-zinc-500">
+          No practice problems assigned to this module yet.
+        </div>
+      )}
+
+      {/* External platform problem references */}
+      {problemReferences.length > 0 && (
+        <div className="mt-5 border-t border-white/5 pt-4">
+          <div className="mb-2 flex items-center gap-2 text-xs font-medium text-accent-violet">
+            <ExternalLink className="h-3.5 w-3.5" /> Recommended Problems from Other Platforms
+          </div>
+          <div className="space-y-2">
+            {problemReferences.map((ref, i) => (
+              <a
+                key={i}
+                href={ref.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.02] p-3 text-sm transition hover:border-accent-violet/30 hover:bg-white/5"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <ExternalLink className="h-4 w-4 shrink-0 text-accent-violet" />
+                  <span className="truncate text-zinc-200">{ref.title}</span>
+                </div>
+                <span className="shrink-0 rounded-full border border-white/10 bg-white/[0.03] px-2 py-0.5 text-[10px] text-zinc-400">
+                  {ref.platform}
+                </span>
+              </a>
+            ))}
+          </div>
+        </div>
+      )}
     </motion.div>
   );
 }

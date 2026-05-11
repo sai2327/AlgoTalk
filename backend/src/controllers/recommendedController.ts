@@ -121,21 +121,6 @@ export async function listCompanyGoals(req: Request, res: Response) {
   });
 }
 
-/** GET /api/goals/quests — list quest-type goals for the user */
-export async function listQuestGoals(req: Request, res: Response) {
-  const userId = (req as any).userId;
-
-  const [userQuests, templateQuests] = await Promise.all([
-    Goal.find({ userId, goalType: 'quest' }).sort({ questOrder: 1 }).lean(),
-    Goal.find({ isPublic: true, goalType: 'quest' }).sort({ questOrder: 1 }).lean(),
-  ]);
-
-  res.json({
-    userQuests: userQuests.map(goalToJSON),
-    templates: templateQuests.map(g => goalToJSON(g)),
-  });
-}
-
 /** GET /api/goals/:goalId/export — export a goal as Markdown */
 export async function exportGoalMarkdown(req: Request, res: Response) {
   const userId = (req as any).userId;

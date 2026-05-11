@@ -7,7 +7,6 @@ import { z } from 'zod';
 import { toast } from 'sonner';
 import { Loader2, Mic, Sparkles } from 'lucide-react';
 import { Modal } from '@/components/Modal';
-import { Field } from '@/components/auth/Field';
 import { api, ApiError } from '@/lib/api';
 import type {
   InterviewDifficulty,
@@ -39,7 +38,7 @@ const TOPIC_EXAMPLES = [
 ];
 
 const schema = z.object({
-  topic: z.string().min(2).max(120),
+  topic: z.string().min(2).max(120).optional(),
   difficulty: z.enum(['Easy', 'Medium', 'Hard']),
   role: z.enum([
     'SDE-1 (entry)',
@@ -54,9 +53,20 @@ const schema = z.object({
 });
 type FormValues = z.infer<typeof schema>;
 
-export function StartInterviewDialog({ open, onClose, initialTopic }: { open: boolean; onClose: () => void; initialTopic?: string }) {
+export function StartInterviewDialog({
+  open,
+  onClose,
+  initialTopic,
+  initialQuestionId,
+}: {
+  open: boolean;
+  onClose: () => void;
+  initialTopic?: string;
+  initialQuestionId?: string;
+}) {
   const router = useRouter();
   const [submitting, setSubmitting] = useState(false);
+  const selectedQuestionMode = Boolean(initialQuestionId);
   const {
     register,
     handleSubmit,
@@ -83,12 +93,21 @@ export function StartInterviewDialog({ open, onClose, initialTopic }: { open: bo
       toast.error(parsed.error.issues[0]?.message ?? 'Invalid form');
       return;
     }
+    const topic = (parsed.data.topic ?? '').trim();
+    if (!selectedQuestionMode && topic.length < 2) {
+      toast.error('Please enter a valid topic');
+      return;
+    }
     setSubmitting(true);
     try {
       const r = await api<{ session: InterviewSession }>('/interview', {
         method: 'POST',
         auth: true,
-        body: parsed.data,
+        body: {
+          ...parsed.data,
+          topic,
+          questionId: initialQuestionId,
+        },
       });
       toast.success(`Problem ready: ${r.session.problem.title}`);
       router.push(`/interview/${r.session.id}`);
@@ -103,8 +122,9 @@ export function StartInterviewDialog({ open, onClose, initialTopic }: { open: bo
   return (
     <Modal open={open} onClose={onClose} size="lg" title="Start a mock interview">
       <p className="-mt-2 mb-5 text-sm text-zinc-400">
-        Gemini generates an original problem matched to your topic, level, and role. Then you'll
-        speak your approach, write code in a plain whiteboard, and submit for a verdict.
+        {selectedQuestionMode
+          ? 'You are starting from a selected question in the interview bank. The session will use that exact question.'
+          : "Gemini generates an original problem matched to your topic, level, and role. Then you'll speak your approach, write code in a plain whiteboard, and submit for a verdict."}
       </p>
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
@@ -114,22 +134,25 @@ export function StartInterviewDialog({ open, onClose, initialTopic }: { open: bo
             {...register('topic')}
             rows={2}
             placeholder="e.g. Sliding window, Dynamic programming, Graph traversal..."
-            className="input-base resize-none"
+            className="input-base resize-none disabled:opacity-70"
+            disabled={selectedQuestionMode}
           />
           {errors.topic && <span className="mt-1 block text-xs text-accent-rose">{errors.topic.message}</span>}
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {TOPIC_EXAMPLES.map((t) => (
-              <button
-                type="button"
-                key={t}
-                onClick={() => setValue('topic', t)}
-                className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-zinc-400 hover:border-accent-violet/40 hover:text-zinc-200"
-              >
-                <Sparkles className="mr-1 inline h-3 w-3 text-accent-violet" />
-                {t}
-              </button>
-            ))}
-          </div>
+          {!selectedQuestionMode && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {TOPIC_EXAMPLES.map((t) => (
+                <button
+                  type="button"
+                  key={t}
+                  onClick={() => setValue('topic', t)}
+                  className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-zinc-400 hover:border-accent-violet/40 hover:text-zinc-200"
+                >
+                  <Sparkles className="mr-1 inline h-3 w-3 text-accent-violet" />
+                  {t}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         <div>

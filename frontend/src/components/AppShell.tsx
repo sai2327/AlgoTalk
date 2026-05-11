@@ -71,7 +71,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     active={
                       pathname === '/dashboard' ||
                       (pathname?.startsWith('/goals') ?? false) ||
-                      (pathname?.startsWith('/quests') ?? false) ||
                       (pathname?.startsWith('/recommendations') ?? false)
                     }
                   >
