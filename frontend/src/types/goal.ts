@@ -3,7 +3,7 @@ export type GoalStatus = 'active' | 'paused' | 'completed' | 'archived';
 export type Difficulty = 'Beginner' | 'Intermediate' | 'Advanced' | 'Master';
 export type ModuleDifficulty = 'Easy' | 'Medium' | 'Hard';
 export type Priority = 'P0' | 'P1' | 'P2';
-export type GoalType = 'custom' | 'recommended' | 'company_prep' | 'quest' | 'ai_generated';
+export type GoalType = 'custom' | 'recommended' | 'company_prep' | 'ai_generated';
 export type GoalCategory = 'dsa' | 'system_design' | 'sql' | 'dbms' | 'fullstack' | 'ai_ml' | 'aptitude' | 'company' | 'other';
 
 export interface GoalResource {
@@ -23,6 +23,7 @@ export interface GoalModule {
   actualMinutes: number;
   quizScore: number | null;
   problemSlugs: string[];
+  problemReferences?: Array<{ title: string; platform: string; url: string }>;
   problemsSolved: number;
   completedAt: string | null;
   dueDate: string | null;
@@ -40,9 +41,6 @@ export interface Goal {
   category: GoalCategory;
   companyTarget: string | null;
   roleTarget: string | null;
-  questOrder: number;
-  isLocked: boolean;
-  prerequisiteGoalId: string | null;
   aiPlanSource: string | null;
   sourcePrompt: string;
   resources: GoalResource[];

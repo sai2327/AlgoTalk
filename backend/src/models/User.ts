@@ -49,6 +49,12 @@ const userSchema = new Schema(
       // Missing keys default to true ONLY for types in the email-worthy
       // allowlist; everything else stays in-app-only regardless.
       emailNotificationPrefs: { type: Schema.Types.Mixed, default: {} },
+      // Burnout detection: user-configurable thresholds.
+      // If not set, the system uses data-driven or default values.
+      burnoutThresholds: {
+        dailyMinutes: { type: Number, min: 60, max: 720, default: null },
+        consecutiveDays: { type: Number, min: 2, max: 14, default: null },
+      },
     },
 
     refreshTokenVersion: { type: Number, default: 0 },

@@ -47,6 +47,7 @@ export const startSchema = z
   .object({
     topic: z.string().min(2).max(160).optional(),
     topics: z.array(z.string().min(1).max(40)).max(6).optional(),
+    questionId: z.string().optional(),
     difficulty: z.enum(INTERVIEW_DIFFICULTIES),
     role: z.enum(INTERVIEW_ROLES).optional(),
     notes: z.string().max(500).optional(),
@@ -54,8 +55,8 @@ export const startSchema = z
     company: z.string().max(60).optional(),
   })
   .refine(
-    (v) => !!v.topic || (v.topics && v.topics.length > 0),
-    'Provide at least one topic'
+    (v) => !!v.questionId || !!v.topic || (v.topics && v.topics.length > 0),
+    'Provide a question or at least one topic'
   );
 
 export const start = asyncHandler(async (req, res) => {
@@ -63,22 +64,50 @@ export const start = asyncHandler(async (req, res) => {
   const body = req.body as {
     topic?: string;
     topics?: string[];
+    questionId?: string;
     difficulty: typeof INTERVIEW_DIFFICULTIES[number];
     role?: typeof INTERVIEW_ROLES[number];
     notes?: string;
     mode?: typeof INTERVIEW_MODES[number];
     company?: string;
   };
-  const topic = body.topic ?? (body.topics ?? []).join(' + ');
-  const session = await svc.startSession(req.userId, {
-    topic,
-    topics: body.topics,
-    difficulty: body.difficulty,
-    role: body.role,
-    notes: body.notes,
-    mode: body.mode,
-    company: body.company,
-  });
+  let session;
+  if (body.questionId) {
+    const selected = await InterviewQuestion.findById(body.questionId).lean();
+    if (!selected || !selected.isActive) {
+      throw ApiError.notFound('Interview question not found');
+    }
+    session = await svc.startSessionFromQuestion(req.userId, {
+      title: selected.title,
+      description: selected.description,
+      constraints: selected.constraints,
+      examples: selected.examples,
+      expectedComplexity:
+        selected.expectedComplexity && typeof selected.expectedComplexity === 'object'
+          ? {
+              time: (selected.expectedComplexity as any).time ?? '',
+              space: (selected.expectedComplexity as any).space ?? '',
+            }
+          : undefined,
+      hints: selected.hints,
+      topic: selected.topic,
+      difficulty: selected.difficulty,
+    }, {
+      role: body.role,
+      notes: body.notes,
+    });
+  } else {
+    const topic = body.topic ?? (body.topics ?? []).join(' + ');
+    session = await svc.startSession(req.userId, {
+      topic,
+      topics: body.topics,
+      difficulty: body.difficulty,
+      role: body.role,
+      notes: body.notes,
+      mode: body.mode,
+      company: body.company,
+    });
+  }
   res.status(201).json({ session });
 });
 
@@ -158,7 +187,7 @@ export const remove = asyncHandler(async (req, res) => {
   res.status(204).end();
 });
 
-/* ── Add Interview Questions to Learning Path (create a Quest goal) ── */
+/* ── Add Interview Questions to Learning Path (create a goal with problem references) ── */
 export const addToLearningPathSchema = z.object({
   questionIds: z.array(z.string()).min(1).max(50),
   deadlineDays: z.number().int().min(3).max(365).default(30),
@@ -204,7 +233,7 @@ export const addToLearningPath = asyncHandler(async (req, res) => {
     estimatedHours: qs.length * 1.5,
     actualMinutes: 0,
     quizScore: null,
-    problemSlugs: qs.flatMap(q => (q as any).platformLinks?.map((l: any) => l.slug) ?? []),
+    problemSlugs: qs.flatMap(q => (q as any).platformLinks?.map((l: any) => l.problemId).filter(Boolean) ?? []),
     problemsSolved: 0,
     completedAt: null,
     dueDate: new Date(Date.now() + Math.round(perModuleDays * (i + 1)) * 24 * 60 * 60 * 1000),
@@ -220,8 +249,8 @@ export const addToLearningPath = asyncHandler(async (req, res) => {
     topic: topCategories,
     difficulty: 'Intermediate',
     priority,
-    goalType: 'quest',
-    category: 'interview_prep',
+    goalType: 'recommended',
+    category: 'dsa',
     isPublic: false,
     weeklyHours: 8,
     estimatedHours: modules.reduce((s, m) => s + m.estimatedHours, 0),

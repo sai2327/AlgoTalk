@@ -63,7 +63,7 @@ router.post(
     if (userContests.length === 0) {
       return res.json({ accepted: true, matched: 0 });
     }
-    const contestIds = userContests.map((u: any) => u.contestId);
+    const contestIds = userContests.map((u) => u.contestId);
     const contests = await Contest.find({
       _id: { $in: contestIds },
       platform: parsed.platform,
@@ -74,7 +74,7 @@ router.post(
       return res.json({ accepted: true, matched: 0 });
     }
 
-    const contestById = new Map(contests.map((c: any) => [String(c._id), c]));
+    const contestById = new Map(contests.map((c) => [String(c._id), c]));
     let matched = 0;
 
     for (const reg of userContests) {
@@ -82,7 +82,7 @@ router.post(
       if (!c) continue;
 
       let idx: string | null = null;
-      const indices: string[] = (c.problems ?? []).map((p: any) => p.index);
+      const indices: string[] = (c.problems ?? []).map((p: { index: string }) => p.index);
       if (parsed.platform === 'codeforces') {
         const ext = String(c.externalId);
         if (parsed.problemId.startsWith(ext)) {
@@ -103,7 +103,7 @@ router.post(
 
       const dupKey = `${idx}|${verdict}|${timeFromStartSec}`;
       const exists = (reg.submissions ?? []).some(
-        (s: any) => `${s.problemIndex}|${s.verdict}|${s.timeFromStartSec}` === dupKey
+        (s) => `${s.problemIndex}|${s.verdict}|${s.timeFromStartSec}` === dupKey
       );
       if (exists) continue;
 
@@ -114,7 +114,7 @@ router.post(
         code: '',
         language: evt.language ?? '',
         runtimeMs: 0,
-      } as any);
+      } as typeof reg.submissions[number]);
       if (reg.status === 'registered') reg.status = 'live';
       await reg.save();
       matched++;
@@ -142,7 +142,7 @@ router.get(
       .select('token label lastUsedAt createdAt')
       .lean();
     res.json({
-      tokens: tokens.map((t: any) => ({
+      tokens: tokens.map((t) => ({
         id: String(t._id),
         label: t.label,
         tokenPreview: `${String(t.token).slice(0, 6)}…`,
@@ -168,7 +168,7 @@ router.post(
       id: String(doc._id),
       token,
       label: doc.label,
-      createdAt: (doc as any).createdAt,
+      createdAt: doc.createdAt,
     });
   })
 );

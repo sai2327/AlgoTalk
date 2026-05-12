@@ -215,27 +215,7 @@ export const BADGES: BadgeDef[] = [
     progress: (c) => ratio(c.languagesUsed, 3),
   },
 
-  // === Quest & Recommended Goals ===
-  {
-    key: 'quest_first',
-    name: 'Quest Starter',
-    description: 'Completed your first quest-based goal',
-    icon: '🎮',
-    tier: 'bronze',
-    category: 'goals',
-    criteria: (c) => c.goalsCompleted >= 1,
-    progress: (c) => ratio(c.goalsCompleted, 1),
-  },
-  {
-    key: 'quest_master',
-    name: 'Quest Master',
-    description: 'Completed 10 quest-based goals',
-    icon: '🏰',
-    tier: 'platinum',
-    category: 'goals',
-    criteria: (c) => c.goalsCompleted >= 10,
-    progress: (c) => ratio(c.goalsCompleted, 10),
-  },
+  // === Recommended Goals ===
   {
     key: 'company_prep_5',
     name: 'Company Hunter',

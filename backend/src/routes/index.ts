@@ -22,6 +22,7 @@ import adminRoutes from './admin.js';
 import mixedPracticeRoutes from './mixedPractice.js';
 import recommendedRoutes from './recommended.js';
 import reportRoutes from './reports.js';
+import peerMentorRoutes from './peerMentor.js';
 
 const router = Router();
 
@@ -49,5 +50,6 @@ router.use('/sessions', sessionRoutes);
 router.use('/admin', adminRoutes);
 router.use('/mixed-practice', mixedPracticeRoutes);
 router.use('/reports', reportRoutes);
+router.use('/peer-mentors', peerMentorRoutes);
 
 export default router;

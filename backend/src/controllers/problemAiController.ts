@@ -27,22 +27,22 @@ export const optimizeSchema = z.object({
 });
 
 export const hint = asyncHandler(async (req, res) => {
-  const out = await svc.generateHint(req.body.slug, req.body.code);
+  const out = await svc.generateHint(req.body.slug, req.body.code, req.userId);
   res.json(out);
 });
 
 export const explain = asyncHandler(async (req, res) => {
-  const out = await svc.generateExplanation(req.body.slug);
+  const out = await svc.generateExplanation(req.body.slug, req.userId);
   res.json(out);
 });
 
 export const explainCode = asyncHandler(async (req, res) => {
-  const out = await svc.generateCodeExplanation(req.body.slug, req.body.code, req.body.language);
+  const out = await svc.generateCodeExplanation(req.body.slug, req.body.code, req.body.language, req.userId);
   res.json(out);
 });
 
 export const optimize = asyncHandler(async (req, res) => {
-  const out = await svc.generateOptimization(req.body.slug, req.body.code, req.body.language);
+  const out = await svc.generateOptimization(req.body.slug, req.body.code, req.body.language, req.userId);
   res.json(out);
 });
 

@@ -66,9 +66,26 @@ export async function getProblemAdmin(slug: string) {
 
 const REQUIRED_PROBLEM_FIELDS = ['slug', 'title', 'description', 'difficulty'];
 
-export async function createProblemAdmin(ctx: AdminContext, body: any) {
+interface CreateProblemInput {
+  slug: string;
+  title: string;
+  description: string;
+  difficulty: string;
+  tags?: string[];
+  companyTags?: string[];
+  inputFormat?: string;
+  outputFormat?: string;
+  constraints?: string;
+  examples?: unknown[];
+  testCases?: unknown[];
+  starterCode?: Record<string, string>;
+  timeLimitMs?: number;
+  memoryLimitKb?: number;
+}
+
+export async function createProblemAdmin(ctx: AdminContext, body: CreateProblemInput) {
   for (const f of REQUIRED_PROBLEM_FIELDS) {
-    if (!body[f]) throw ApiError.badRequest(`Missing required field: ${f}`);
+    if (!body[f as keyof CreateProblemInput]) throw ApiError.badRequest(`Missing required field: ${f}`);
   }
   const existing = await Problem.findOne({ slug: body.slug }).select('_id').lean();
   if (existing) throw ApiError.conflict(`A problem with slug "${body.slug}" already exists`);
@@ -94,7 +111,7 @@ export async function createProblemAdmin(ctx: AdminContext, body: any) {
   return doc.toObject();
 }
 
-export async function updateProblemAdmin(ctx: AdminContext, slug: string, body: any) {
+export async function updateProblemAdmin(ctx: AdminContext, slug: string, body: Record<string, unknown>) {
   const doc = await Problem.findOne({ slug });
   if (!doc) throw ApiError.notFound('Problem not found');
   const updatable = [
@@ -115,8 +132,8 @@ export async function updateProblemAdmin(ctx: AdminContext, slug: string, body: 
   const before: Record<string, unknown> = {};
   for (const k of updatable) {
     if (body[k] !== undefined) {
-      before[k] = (doc as any)[k];
-      (doc as any)[k] = body[k];
+      before[k] = doc.get(k);
+      doc.set(k, body[k]);
     }
   }
   await doc.save();
@@ -133,11 +150,26 @@ export async function deleteProblemAdmin(ctx: AdminContext, slug: string) {
   await logAction(ctx, 'problem.delete', 'Problem', String(doc._id), { slug });
 }
 
-export async function bulkImportProblemsAdmin(ctx: AdminContext, items: any[]) {
+interface BulkProblemItem {
+  slug: string;
+  title: string;
+  description: string;
+  difficulty: string;
+  tags?: string[];
+  companyTags?: string[];
+  inputFormat?: string;
+  outputFormat?: string;
+  constraints?: string;
+  examples?: unknown[];
+  testCases?: unknown[];
+  starterCode?: Record<string, string>;
+}
+
+export async function bulkImportProblemsAdmin(ctx: AdminContext, items: BulkProblemItem[]) {
   if (!Array.isArray(items) || items.length === 0) {
     throw ApiError.badRequest('Provide a non-empty array of problems');
   }
-  const ops = items.map((p: any) => ({
+  const ops = items.map((p) => ({
     updateOne: {
       filter: { slug: p.slug },
       update: {
@@ -159,7 +191,7 @@ export async function bulkImportProblemsAdmin(ctx: AdminContext, items: any[]) {
       upsert: true,
     },
   }));
-  const result = await Problem.bulkWrite(ops as any, { ordered: false });
+  const result = await Problem.bulkWrite(ops as Parameters<typeof Problem.bulkWrite>[0], { ordered: false });
   invalidateProblemCatalogCache();
   await logAction(ctx, 'problem.bulk_import', 'Problem', '', {
     count: items.length,
@@ -221,7 +253,7 @@ export async function getRecommendedGoalTemplateAdmin(goalId: string) {
 export async function updateRecommendedGoalTemplateAdmin(
   ctx: AdminContext,
   goalId: string,
-  body: any
+  body: Record<string, unknown>
 ) {
   ensureObjectId(goalId, 'Template');
   const doc = await Goal.findOne({ _id: goalId, isPublic: true });
@@ -248,8 +280,8 @@ export async function updateRecommendedGoalTemplateAdmin(
   const before: Record<string, unknown> = {};
   for (const key of updatable) {
     if (body[key] !== undefined) {
-      before[key] = (doc as any)[key];
-      (doc as any)[key] = body[key];
+      before[key] = doc.get(key);
+      doc.set(key, body[key]);
     }
   }
 
@@ -258,10 +290,19 @@ export async function updateRecommendedGoalTemplateAdmin(
   return goalToJSON(doc.toObject());
 }
 
+interface AddModuleInput {
+  title: string;
+  description?: string;
+  topics?: string[];
+  difficulty?: 'Easy' | 'Medium' | 'Hard';
+  estimatedHours?: number;
+  recalculateEstimatedHours?: boolean;
+}
+
 export async function addRecommendedGoalModuleAdmin(
   ctx: AdminContext,
   goalId: string,
-  body: any
+  body: AddModuleInput
 ) {
   ensureObjectId(goalId, 'Template');
   const doc = await Goal.findOne({ _id: goalId, isPublic: true });
@@ -282,9 +323,9 @@ export async function addRecommendedGoalModuleAdmin(
     dueDate: null,
   };
 
-  (doc.modules as any).push(module);
+  doc.modules.push(module as typeof doc.modules[number]);
   if (body.recalculateEstimatedHours !== false) {
-    doc.estimatedHours = (doc.modules as any[]).reduce(
+    doc.estimatedHours = doc.modules.reduce(
       (sum, item) => sum + Number(item.estimatedHours ?? 0),
       0
     );
@@ -294,23 +335,32 @@ export async function addRecommendedGoalModuleAdmin(
   return goalToJSON(doc.toObject());
 }
 
+interface UpdateModuleInput {
+  title?: string;
+  description?: string;
+  topics?: string[];
+  difficulty?: 'Easy' | 'Medium' | 'Hard';
+  estimatedHours?: number;
+  recalculateEstimatedHours?: boolean;
+}
+
 export async function updateRecommendedGoalModuleAdmin(
   ctx: AdminContext,
   goalId: string,
   moduleId: string,
-  body: any
+  body: UpdateModuleInput
 ) {
   ensureObjectId(goalId, 'Template');
   const doc = await Goal.findOne({ _id: goalId, isPublic: true });
   if (!doc) throw ApiError.notFound('Template not found');
 
-  const modules = doc.modules as any[];
+  const modules = doc.modules;
   const idx = modules.findIndex((item) => item.moduleId === moduleId);
   if (idx < 0) throw ApiError.notFound('Module not found');
 
-  const before = { ...modules[idx] };
-  for (const key of ['title', 'description', 'topics', 'difficulty', 'estimatedHours']) {
-    if (body[key] !== undefined) modules[idx][key] = body[key];
+  const before = { ...modules[idx].toObject() };
+  for (const key of ['title', 'description', 'topics', 'difficulty', 'estimatedHours'] as const) {
+    if (body[key] !== undefined) modules[idx].set(key, body[key]);
   }
   if (body.recalculateEstimatedHours !== false) {
     doc.estimatedHours = modules.reduce((sum, item) => sum + Number(item.estimatedHours ?? 0), 0);
@@ -335,7 +385,7 @@ export async function addRecommendedGoalModuleTopicAdmin(
   const doc = await Goal.findOne({ _id: goalId, isPublic: true });
   if (!doc) throw ApiError.notFound('Template not found');
 
-  const module = (doc.modules as any[]).find((item) => item.moduleId === moduleId);
+  const module = doc.modules.find((item) => item.moduleId === moduleId);
   if (!module) throw ApiError.notFound('Module not found');
 
   const normalized = topic.trim();
@@ -350,10 +400,36 @@ export async function addRecommendedGoalModuleTopicAdmin(
   return goalToJSON(doc.toObject());
 }
 
-export async function createRecommendedGoalTemplateAdmin(ctx: AdminContext, body: any) {
+interface CreateTemplateInput {
+  name: string;
+  icon?: string;
+  description?: string;
+  topic: string;
+  difficulty?: string;
+  priority?: string;
+  goalType?: string;
+  category?: string;
+  companyTarget?: string;
+  roleTarget?: string;
+  questOrder?: number;
+  isLocked?: boolean;
+  resources?: Array<{ title: string; url: string; type?: string }>;
+  xpReward?: number;
+  badgeKey?: string;
+  estimatedHours?: number;
+  modules?: Array<{
+    title: string;
+    description?: string;
+    topics?: string[];
+    difficulty?: string;
+    estimatedHours?: number;
+  }>;
+}
+
+export async function createRecommendedGoalTemplateAdmin(ctx: AdminContext, body: CreateTemplateInput) {
   const deadline = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000);
 
-  const modules = (body.modules ?? []).map((m: any) => ({
+  const modules = (body.modules ?? []).map((m) => ({
     moduleId: crypto.randomUUID(),
     title: m.title,
     description: m.description ?? '',
@@ -369,9 +445,9 @@ export async function createRecommendedGoalTemplateAdmin(ctx: AdminContext, body
   }));
 
   const estimatedHours =
-    body.estimatedHours > 0
-      ? body.estimatedHours
-      : modules.reduce((sum: number, m: any) => sum + Number(m.estimatedHours ?? 0), 0);
+    (body.estimatedHours ?? 0) > 0
+      ? body.estimatedHours!
+      : modules.reduce((sum: number, m: { estimatedHours: number }) => sum + Number(m.estimatedHours ?? 0), 0);
 
   const doc = await Goal.create({
     userId: '000000000000000000000000',
@@ -409,7 +485,7 @@ export async function deleteRecommendedGoalTemplateAdmin(ctx: AdminContext, goal
   const doc = await Goal.findOne({ _id: goalId, isPublic: true }).select('_id name').lean();
   if (!doc) throw ApiError.notFound('Template not found');
   await Goal.deleteOne({ _id: doc._id });
-  await logAction(ctx, 'goal_template.delete', 'Goal', goalId, { name: (doc as any).name });
+  await logAction(ctx, 'goal_template.delete', 'Goal', goalId, { name: doc.name });
 }
 
 export async function setUserRoleAdmin(ctx: AdminContext, userId: string, role: 'user' | 'admin') {
@@ -433,7 +509,7 @@ export async function adminAnalytics() {
   ]);
   return {
     counts: { users, admins, problems, submissions },
-    recentActivity: recentLogs.map((l: any) => ({
+    recentActivity: recentLogs.map((l) => ({
       id: String(l._id),
       action: l.action,
       entity: l.entity,
@@ -470,7 +546,7 @@ export async function addModuleProblemSlugAdmin(
   const doc = await Goal.findOne({ _id: goalId, isPublic: true });
   if (!doc) throw ApiError.notFound('Template not found');
 
-  const module = (doc.modules as any[]).find((item) => item.moduleId === moduleId);
+  const module = doc.modules.find((item) => item.moduleId === moduleId);
   if (!module) throw ApiError.notFound('Module not found');
 
   const normalized = slug.trim();
@@ -499,7 +575,7 @@ export async function removeModuleProblemSlugAdmin(
   const doc = await Goal.findOne({ _id: goalId, isPublic: true });
   if (!doc) throw ApiError.notFound('Template not found');
 
-  const module = (doc.modules as any[]).find((item) => item.moduleId === moduleId);
+  const module = doc.modules.find((item) => item.moduleId === moduleId);
   if (!module) throw ApiError.notFound('Module not found');
 
   module.problemSlugs = (module.problemSlugs ?? []).filter((s: string) => s !== slug);
@@ -518,7 +594,7 @@ export async function deleteRecommendedGoalModuleAdmin(
   const doc = await Goal.findOne({ _id: goalId, isPublic: true });
   if (!doc) throw ApiError.notFound('Template not found');
 
-  const modules = doc.modules as any[];
+  const modules = doc.modules;
   const idx = modules.findIndex((item) => item.moduleId === moduleId);
   if (idx < 0) throw ApiError.notFound('Module not found');
 

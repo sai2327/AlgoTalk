@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Gamepad2, Briefcase, Plus, BookOpen } from 'lucide-react';
+import { Briefcase, Plus, BookOpen } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { DashboardHero } from '@/components/dashboard/DashboardHero';
 import { ContinueLearningSection } from '@/components/dashboard/ContinueLearningSection';
@@ -20,15 +20,14 @@ import { cn } from '@/lib/utils';
 type FilterTab = 'all' | 'active' | 'paused' | 'completed';
 
 export default function DashboardPage() {
-  const { goals, fetch, loaded, loading, quests, fetchQuests } = useGoals();
+  const { goals, fetch, loaded, loading } = useGoals();
   const user = useAuth((s) => s.user);
   const [createOpen, setCreateOpen] = useState(false);
   const [tab, setTab] = useState<FilterTab>('all');
 
   useEffect(() => {
     fetch();
-    fetchQuests();
-  }, [fetch, fetchQuests]);
+  }, [fetch]);
 
   const filtered = useMemo(() => {
     if (tab === 'all') return goals.filter((g) => g.status !== 'archived');
@@ -71,29 +70,8 @@ export default function DashboardPage() {
 
       <ContinueLearningSection goals={goals} />
 
-      {/* Quest & Interview Quick Access */}
-      <section className="mb-8 grid grid-cols-1 gap-4 md:grid-cols-3">
-        <Link
-          href="/quests"
-          className="glass group flex items-start gap-4 p-5 transition hover:border-accent-violet/40"
-        >
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-accent-violet/30 to-accent-fuchsia/30 text-2xl">
-            <Gamepad2 className="h-6 w-6 text-accent-violet" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <h3 className="font-display text-lg font-semibold group-hover:text-accent-violet transition">
-              Quest Challenges
-            </h3>
-            <p className="mt-1 text-sm text-zinc-400">
-              Structured, admin-curated learning paths with XP rewards. Master topics step-by-step.
-            </p>
-            {quests.length > 0 && (
-              <p className="mt-2 text-xs text-accent-violet">
-                {quests.length} active quest{quests.length > 1 ? 's' : ''} in progress
-              </p>
-            )}
-          </div>
-        </Link>
+      {/* Quick Access */}
+      <section className="mb-8 grid grid-cols-1 gap-4 md:grid-cols-2">
         <Link
           href="/goals/recommended"
           className="glass group flex items-start gap-4 p-5 transition hover:border-accent-emerald/40"

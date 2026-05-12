@@ -118,7 +118,7 @@ export async function postChallenge(userId: string, groupId: string, input: Post
     const group = await Group.findById(groupId).select('members name icon').lean();
     if (group) {
       const recipients = (group.members ?? [])
-        .map((m: any) => String(m.userId))
+        .map((m: { userId: Types.ObjectId }) => String(m.userId))
         .filter((id: string) => id !== userId);
       if (recipients.length > 0) {
         const typeLabel = input.type === 'coding' ? 'coding' : 'aptitude';
@@ -143,7 +143,7 @@ export async function postChallenge(userId: string, groupId: string, input: Post
   return challengeToJSON(enriched, userId);
 }
 
-async function hydrateCreatorUsernames(docs: any[]): Promise<any[]> {
+async function hydrateCreatorUsernames(docs: Record<string, unknown>[]): Promise<Record<string, unknown>[]> {
   const creatorIds = [...new Set(docs.map((d) => String(d.createdBy)))];
   const users = await User.find({ _id: { $in: creatorIds } }).select('username').lean();
   const nameMap = new Map(users.map((u) => [String(u._id), u.username]));
@@ -200,17 +200,17 @@ export async function respondAptitude(
     throw ApiError.badRequest('This challenge has expired');
   }
 
-  const already = challenge.responses.find((r: any) => String(r.userId) === userId);
+  const already = challenge.responses.find((r) => String(r.userId) === userId);
   if (already) throw ApiError.badRequest('You have already submitted an answer (no edits allowed)');
 
   challenge.responses.push({
-    userId: new Types.ObjectId(userId) as any,
+    userId: new Types.ObjectId(userId),
     submittedAt: new Date(),
     selectedOption,
     solved: false,
     pointsAwarded: 0,
     isCorrect: false,
-  } as any);
+  } as typeof challenge.responses[number]);
   await challenge.save();
 
   return challengeToJSON(challenge.toObject(), userId);
@@ -223,13 +223,13 @@ export async function respondAptitude(
  *
  * Mutates `challenge.responses` in place — caller must save.
  */
-async function applyExternalVerification(challenge: any): Promise<void> {
+async function applyExternalVerification(challenge: InstanceType<typeof GroupChallenge>): Promise<void> {
   if (!challenge.externalProblemId || !challenge.externalPlatform) return;
   const platform = challenge.externalPlatform as Platform;
 
   const { Group } = await import('../models/Group.js');
   const group = await Group.findById(challenge.groupId).select('members').lean();
-  const memberIds = (group?.members ?? []).map((m: any) => new Types.ObjectId(m.userId));
+  const memberIds = (group?.members ?? []).map((m: { userId: Types.ObjectId }) => new Types.ObjectId(m.userId));
   if (memberIds.length === 0) return;
 
   // Find all extracted submissions that match this problem from any group member
@@ -240,8 +240,8 @@ async function applyExternalVerification(challenge: any): Promise<void> {
     problemId: challenge.externalProblemId,
     status: 'accepted',
     submittedAt: {
-      $gte: challenge.createdAt as any,
-      $lte: challenge.expiresAt as any,
+      $gte: challenge.createdAt,
+      $lte: challenge.expiresAt,
     },
   })
     .select('userId submittedAt')
@@ -258,23 +258,23 @@ async function applyExternalVerification(challenge: any): Promise<void> {
     if (!existing || t < existing) winnerByUser.set(k, t);
   }
 
-  const existingByUser = new Map<string, any>();
-  for (const r of challenge.responses as any[]) {
+  const existingByUser = new Map<string, typeof challenge.responses[number]>();
+  for (const r of challenge.responses) {
     existingByUser.set(String(r.userId), r);
   }
   for (const [uid, when] of winnerByUser) {
     let entry = existingByUser.get(uid);
     if (!entry) {
-      entry = {
+      const newEntry = {
         userId: new Types.ObjectId(uid),
         submittedAt: when,
         selectedOption: null,
         solved: true,
         pointsAwarded: challenge.points,
         isCorrect: true,
-      };
-      (challenge.responses as any[]).push(entry);
-      existingByUser.set(uid, entry);
+      } as typeof challenge.responses[number];
+      challenge.responses.push(newEntry);
+      existingByUser.set(uid, newEntry);
     } else {
       entry.solved = true;
       entry.isCorrect = true;
@@ -299,7 +299,7 @@ async function resolveChallenge(challengeId: Types.ObjectId): Promise<void> {
   if (new Date(challenge.expiresAt) > new Date()) return;
 
   if (challenge.type === 'aptitude') {
-    for (const r of challenge.responses as any[]) {
+    for (const r of challenge.responses) {
       const correct = r.selectedOption && r.selectedOption === challenge.correctAnswer;
       r.isCorrect = !!correct;
       r.pointsAwarded = correct ? challenge.points : 0;
@@ -312,12 +312,12 @@ async function resolveChallenge(challengeId: Types.ObjectId): Promise<void> {
         // For each member of the group, check if they had ANY submission in window
         const { Group } = await import('../models/Group.js');
         const group = await Group.findById(challenge.groupId).select('members').lean();
-        const memberIds = (group?.members ?? []).map((m: any) => m.userId);
+        const memberIds = (group?.members ?? []).map((m: { userId: Types.ObjectId }) => m.userId);
 
         const allSubs = await Submission.find({
           userId: { $in: memberIds },
           problemId: problem._id,
-          createdAt: { $gte: challenge.createdAt as any, $lte: challenge.expiresAt as any },
+          createdAt: { $gte: challenge.createdAt, $lte: challenge.expiresAt },
         })
           .select('userId status')
           .lean();
@@ -333,23 +333,24 @@ async function resolveChallenge(challengeId: Types.ObjectId): Promise<void> {
         }
 
         // Build response objects per member who has any activity (or already had a response slot)
-        const existingByUser = new Map<string, any>();
-        for (const r of challenge.responses as any[]) {
+        const existingByUser = new Map<string, typeof challenge.responses[number]>();
+        for (const r of challenge.responses) {
           existingByUser.set(String(r.userId), r);
         }
         for (const [uid, s] of stat) {
           let entry = existingByUser.get(uid);
           if (!entry) {
-            entry = {
+            const newEntry = {
               userId: new Types.ObjectId(uid),
               submittedAt: new Date(),
               selectedOption: null,
               solved: false,
               pointsAwarded: 0,
               isCorrect: false,
-            };
-            (challenge.responses as any[]).push(entry);
-            existingByUser.set(uid, entry);
+            } as typeof challenge.responses[number];
+            challenge.responses.push(newEntry);
+            existingByUser.set(uid, newEntry);
+            entry = newEntry;
           }
           entry.solved = s.accepted;
           entry.isCorrect = s.accepted; // for accuracy calc
@@ -376,7 +377,7 @@ async function resolveChallenge(challengeId: Types.ObjectId): Promise<void> {
   await challenge.save();
 
   // Award XP to the user model for points earned (capped at 50 XP per challenge)
-  for (const r of challenge.responses as any[]) {
+  for (const r of challenge.responses) {
     if (r.pointsAwarded > 0) {
       const xp = Math.min(50, Math.floor(r.pointsAwarded * 5));
       await User.updateOne({ _id: r.userId }, { $inc: { xp } }).catch(() => {});
@@ -384,7 +385,7 @@ async function resolveChallenge(challengeId: Types.ObjectId): Promise<void> {
   }
 
   // Notify winners
-  for (const r of challenge.responses as any[]) {
+  for (const r of challenge.responses) {
     if (r.pointsAwarded > 0) {
       void emitNotification({
         userId: String(r.userId),
@@ -428,7 +429,7 @@ export async function getLeaderboard(userId: string, groupId: string) {
     { points: number; problems: number; correct: number }
   >();
   for (const c of challenges) {
-    for (const r of (c.responses ?? []) as any[]) {
+    for (const r of (c.responses ?? [])) {
       const k = String(r.userId);
       const s = stat.get(k) ?? { points: 0, problems: 0, correct: 0 };
       s.points += r.pointsAwarded ?? 0;
@@ -525,7 +526,7 @@ export async function verifyExternalSolve(userId: string, challengeId: string) {
   // We swallow the cooldown error gracefully, then scan whatever we have.
   try {
     const { manualSync } = await import('./integrationService.js');
-    await manualSync(userId, platform).catch((err: any) => {
+    await manualSync(userId, platform).catch((err: Error) => {
       if (err?.message?.includes('Synced recently')) return;
       throw err;
     });
@@ -539,8 +540,8 @@ export async function verifyExternalSolve(userId: string, challengeId: string) {
     problemId: challenge.externalProblemId,
     status: 'accepted',
     submittedAt: {
-      $gte: challenge.createdAt as any,
-      $lte: challenge.expiresAt as any,
+      $gte: challenge.createdAt,
+      $lte: challenge.expiresAt,
     },
   })
     .select('submittedAt')
@@ -565,22 +566,22 @@ export async function verifyExternalSolve(userId: string, challengeId: string) {
   }
 
   // Mark this user as solved on the challenge response list
-  const existingByUser = new Map<string, any>();
-  for (const r of challenge.responses as any[]) {
+  const existingByUser = new Map<string, typeof challenge.responses[number]>();
+  for (const r of challenge.responses) {
     existingByUser.set(String(r.userId), r);
   }
   let entry = existingByUser.get(userId);
-  const alreadyAwarded = entry?.pointsAwarded > 0;
+  const alreadyAwarded = entry && entry.pointsAwarded > 0;
   if (!entry) {
-    entry = {
+    const newEntry = {
       userId: new Types.ObjectId(userId),
       submittedAt: new Date(match.submittedAt as Date),
       selectedOption: null,
       solved: true,
       pointsAwarded: challenge.points,
       isCorrect: true,
-    };
-    (challenge.responses as any[]).push(entry);
+    } as typeof challenge.responses[number];
+    challenge.responses.push(newEntry);
   } else {
     entry.solved = true;
     entry.isCorrect = true;

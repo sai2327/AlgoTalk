@@ -8,6 +8,7 @@ const router = Router();
 router.use(requireAuth, requireAdmin);
 
 router.get('/overview', c.overview);
+router.get('/ai-metrics', c.getAiMetrics);
 
 // Recommended goal templates
 router.get('/recommended-goals', c.listRecommendedGoalTemplates);

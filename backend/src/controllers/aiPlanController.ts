@@ -35,6 +35,17 @@ export async function createFromAIPlan(req: Request, res: Response) {
   const deadline = new Date(Date.now() + deadlineDays * 24 * 60 * 60 * 1000);
   const perModuleDays = deadlineDays / Math.max(modules.length, 1);
 
+  const buildFallbackRefs = (title: string, topics: string[]) => {
+    const query = [title, ...topics.slice(0, 2), name].filter(Boolean).join(' ').trim();
+    const q = encodeURIComponent(query);
+    return [
+      { title: `${title} practice (LeetCode)`, platform: 'LeetCode', url: `https://leetcode.com/problemset/?search=${q}` },
+      { title: `${title} practice (GFG)`, platform: 'GFG', url: `https://www.geeksforgeeks.org/?s=${q}` },
+      { title: `${title} practice (Codeforces)`, platform: 'Codeforces', url: `https://codeforces.com/problemset?tags=${encodeURIComponent((topics[0] ?? title).toLowerCase().replace(/\s+/g, '-'))}` },
+      { title: `${title} practice (HackerRank)`, platform: 'HackerRank', url: `https://www.hackerrank.com/search?term=${q}` },
+    ];
+  };
+
   const goal = await Goal.create({
     userId,
     name: name.slice(0, 120),
@@ -68,6 +79,12 @@ export async function createFromAIPlan(req: Request, res: Response) {
       estimatedHours: Math.min(50, Math.max(0.5, m.estimatedHours ?? 1)),
       actualMinutes: 0,
       quizScore: null,
+      problemReferences:
+        Array.isArray(m.problemReferences) && m.problemReferences.length > 0
+          ? m.problemReferences
+              .filter((r: any) => r?.title && r?.platform && r?.url)
+              .slice(0, 6)
+          : buildFallbackRefs((m.title ?? `Module ${i + 1}`).slice(0, 200), (m.topics ?? []).slice(0, 10)),
       problemsSolved: 0,
       completedAt: null,
       dueDate: new Date(Date.now() + Math.round(perModuleDays * (i + 1)) * 24 * 60 * 60 * 1000),

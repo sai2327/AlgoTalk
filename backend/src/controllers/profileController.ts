@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { ApiError } from '../utils/ApiError.js';
 import * as svc from '../services/profileService.js';
+import { getPublicPlatformStats } from '../services/profilePlatformService.js';
 
 export const getByUsername = asyncHandler(async (req, res) => {
   const data = await svc.getProfileByUsername(req.params.username, req.userId);
@@ -69,4 +70,10 @@ export const listFollowers = asyncHandler(async (req, res) => {
 export const listFollowing = asyncHandler(async (req, res) => {
   const list = await svc.listFollowEdge(req.params.username, 'following');
   res.json({ users: list });
+});
+
+export const getPlatforms = asyncHandler(async (req, res) => {
+  const data = await getPublicPlatformStats(req.params.username);
+  res.setHeader('Cache-Control', 'private, max-age=30');
+  res.json(data);
 });

@@ -5,7 +5,7 @@ interface ProblemContext {
   tags: string[];
 }
 
-export function hintPrompt(ctx: ProblemContext, userCode?: string): string {
+export function hintPrompt(ctx: ProblemContext, userCode?: string, progressivePrefix?: string): string {
   return `You are a coding mentor. The user is solving this problem:
 
 TITLE: ${ctx.title} (${ctx.difficulty})
@@ -14,7 +14,7 @@ DESCRIPTION:
 ${ctx.description}
 
 ${userCode ? `THEIR CURRENT CODE:\n\`\`\`\n${userCode}\n\`\`\`\n` : ''}
-
+${progressivePrefix ?? ''}
 Give ONE concise hint (3-5 sentences) that nudges them in the right direction.
 RULES:
 - Do NOT reveal the full algorithm or write code.
@@ -23,7 +23,7 @@ RULES:
 - Use markdown sparingly: **bold** key concepts, \`backticks\` for identifiers.
 - Stop after one hint — don't pad with "let me know if...".
 
-Return STRICT JSON: { "hint": "..." }`;
+Return STRICT JSON: { "hint": "...", "level": <number 1-3> }`;
 }
 
 export function explainProblemPrompt(ctx: ProblemContext): string {

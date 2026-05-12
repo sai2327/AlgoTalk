@@ -1,18 +1,24 @@
+import type { Request } from 'express';
 import { z } from 'zod';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { ApiError } from '../utils/ApiError.js';
 import * as svc from '../services/adminService.js';
+import { aiMetrics } from '../services/gemini.js';
 import { InterviewQuestion, IQ_CATEGORIES, iqToJSON } from '../models/InterviewQuestion.js';
 
-const ctxFromReq = (req: any) => ({
-  actorId: req.userId as string,
-  actorRole: req.userRole as 'user' | 'moderator' | 'admin' | undefined,
-  ip: (req.ip as string) ?? '',
+const ctxFromReq = (req: Request) => ({
+  actorId: req.userId ?? '',
+  actorRole: req.userRole ?? ('user' as const),
+  ip: req.ip ?? '',
 });
 
 export const overview = asyncHandler(async (_req, res) => {
   const data = await svc.adminAnalytics();
   res.json(data);
+});
+
+export const getAiMetrics = asyncHandler(async (_req, res) => {
+  res.json(aiMetrics.getStats());
 });
 
 export const listProblems = asyncHandler(async (req, res) => {
@@ -105,14 +111,12 @@ export const createRecommendedGoalSchema = z
     topic: z.string().min(1).max(160),
     difficulty: z.enum(['Beginner', 'Intermediate', 'Advanced', 'Master']).default('Intermediate'),
     priority: z.enum(['P0', 'P1', 'P2']).default('P1'),
-    goalType: z.enum(['custom', 'recommended', 'company_prep', 'quest', 'ai_generated']).default('recommended'),
+    goalType: z.enum(['custom', 'recommended', 'company_prep', 'ai_generated']).default('recommended'),
     category: z
       .enum(['dsa', 'system_design', 'sql', 'dbms', 'fullstack', 'ai_ml', 'aptitude', 'company', 'other'])
       .default('other'),
     companyTarget: z.string().max(80).nullable().optional(),
     roleTarget: z.string().max(80).nullable().optional(),
-    questOrder: z.number().int().min(0).default(0),
-    isLocked: z.boolean().default(false),
     resources: z.array(goalResourceSchema).max(40).default([]),
     xpReward: z.number().int().min(0).max(10000).default(100),
     badgeKey: z.string().max(80).nullable().optional(),
@@ -140,14 +144,12 @@ export const updateRecommendedGoalSchema = z
     topic: z.string().min(1).max(160).optional(),
     difficulty: z.enum(['Beginner', 'Intermediate', 'Advanced', 'Master']).optional(),
     priority: z.enum(['P0', 'P1', 'P2']).optional(),
-    goalType: z.enum(['custom', 'recommended', 'company_prep', 'quest', 'ai_generated']).optional(),
+    goalType: z.enum(['custom', 'recommended', 'company_prep', 'ai_generated']).optional(),
     category: z
       .enum(['dsa', 'system_design', 'sql', 'dbms', 'fullstack', 'ai_ml', 'aptitude', 'company', 'other'])
       .optional(),
     companyTarget: z.string().max(80).nullable().optional(),
     roleTarget: z.string().max(80).nullable().optional(),
-    questOrder: z.number().int().min(0).optional(),
-    isLocked: z.boolean().optional(),
     resources: z.array(goalResourceSchema).max(40).optional(),
     xpReward: z.number().int().min(0).max(10000).optional(),
     badgeKey: z.string().max(80).nullable().optional(),
@@ -323,7 +325,7 @@ export const bulkImportIQSchema = z.object({
 
 export const listInterviewQuestions = asyncHandler(async (req, res) => {
   const { search, category, difficulty, company, topic, page = '1', limit = '50' } = req.query as Record<string, string>;
-  const filter: Record<string, any> = { isActive: true };
+  const filter: Record<string, unknown> = { isActive: true };
   if (category) filter.category = category;
   if (difficulty) filter.difficulty = difficulty;
   if (company) filter.companies = { $in: [new RegExp(company, 'i')] };
@@ -361,14 +363,14 @@ export const deleteInterviewQuestion = asyncHandler(async (req, res) => {
 });
 
 export const bulkImportInterviewQuestions = asyncHandler(async (req, res) => {
-  const items: any[] = req.body.questions;
+  const items: z.infer<typeof createIQSchema>[] = req.body.questions;
   const ops = items.map((q) => ({
     updateOne: {
       filter: { title: q.title, category: q.category },
-      update: { $set: { ...q, isActive: q.isActive ?? true } },
+      update: { $set: { ...q, isActive: q.isActive ?? true } } as Record<string, unknown>,
       upsert: true,
     },
   }));
-  const result = await InterviewQuestion.bulkWrite(ops as any, { ordered: false });
+  const result = await InterviewQuestion.bulkWrite(ops as Parameters<typeof InterviewQuestion.bulkWrite>[0], { ordered: false });
   res.json({ upserted: result.upsertedCount, modified: result.modifiedCount });
 });

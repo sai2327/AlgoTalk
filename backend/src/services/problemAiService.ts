@@ -15,6 +15,22 @@ import {
 } from '../prompts/upsolvedFeedback.js';
 import { computeOverview } from './analyzerService.js';
 
+/* ── AI Dependency Reduction ──────────────────────────────────────
+ * Progressive hint system that gates AI assistance based on user effort:
+ * - Level 1 (gentle nudge): available after ≥1 submission attempt
+ * - Level 2 (approach hint): available after ≥2 attempts
+ * - Level 3 (detailed hint): available after ≥3 attempts
+ * - Full explanation/optimize: available after ≥2 attempts
+ * This ensures users ATTEMPT problems themselves before leaning on AI.
+ * ─────────────────────────────────────────────────────────────────── */
+
+const MIN_ATTEMPTS_FOR_HINT = 1;
+const MIN_ATTEMPTS_FOR_EXPLAIN = 2;
+const MIN_ATTEMPTS_FOR_OPTIMIZE = 2;
+
+/** In-memory progressive hint level tracker: userId:slug → highest level used */
+const hintLevelTracker = new Map<string, number>();
+
 async function loadProblem(slug: string) {
   const p = await Problem.findOne({ slug }).lean();
   if (!p) throw ApiError.notFound('Problem not found');
@@ -28,28 +44,83 @@ const ctxFromProblem = (p: any) => ({
   tags: p.tags ?? [],
 });
 
-export async function generateHint(slug: string, code?: string) {
+export async function generateHint(slug: string, code?: string, userId?: string) {
   const p = await loadProblem(slug);
-  const out = await geminiJSON<{ hint: string }>(hintPrompt(ctxFromProblem(p), code));
-  return out;
+
+  // AI dependency reduction: require submission attempts before granting hints
+  const attemptCount = userId ? await countAttempts(userId, p._id) : 0;
+  if (userId && attemptCount < MIN_ATTEMPTS_FOR_HINT) {
+    throw ApiError.badRequest(
+      `Submit at least ${MIN_ATTEMPTS_FOR_HINT} attempt${MIN_ATTEMPTS_FOR_HINT > 1 ? 's' : ''} before requesting AI hints. Try solving it yourself first!`
+    );
+  }
+
+  // Progressive hint levels: each hint request escalates
+  const key = userId ? `${userId}:${slug}` : slug;
+  const currentLevel = hintLevelTracker.get(key) ?? 0;
+  const nextLevel = Math.min(currentLevel + 1, 3);
+  hintLevelTracker.set(key, nextLevel);
+
+  const levelPrefix = nextLevel === 1
+    ? 'Give a very gentle nudge — mention the general category of algorithm or data structure without naming the specific approach. Do NOT reveal the solution strategy.'
+    : nextLevel === 2
+    ? 'Describe the general approach and which data structure/algorithm family to consider, but do NOT provide pseudocode or implementation details.'
+    : 'Provide a detailed hint including the approach and key steps, but still do NOT write the complete solution code.';
+
+  const enhancedPrompt = `${levelPrefix}\n\nHint level: ${nextLevel}/3 (progressive)\n\n`;
+  const out = await geminiJSON<{ hint: string; level: number }>(
+    hintPrompt(ctxFromProblem(p), code, enhancedPrompt)
+  );
+  return { ...out, level: nextLevel, maxLevel: 3, attemptsUsed: attemptCount };
 }
 
-export async function generateExplanation(slug: string) {
+export async function generateExplanation(slug: string, userId?: string) {
   const p = await loadProblem(slug);
+
+  // AI dependency reduction: require attempts before full explanation
+  if (userId) {
+    const attemptCount = await countAttempts(userId, p._id);
+    if (attemptCount < MIN_ATTEMPTS_FOR_EXPLAIN) {
+      throw ApiError.badRequest(
+        `Submit at least ${MIN_ATTEMPTS_FOR_EXPLAIN} attempts before requesting a full explanation. This helps you build problem-solving skills independently.`
+      );
+    }
+  }
+
   const out = await geminiJSON<{ explanation: string }>(explainProblemPrompt(ctxFromProblem(p)));
   return out;
 }
 
-export async function generateCodeExplanation(slug: string, code: string, language: string) {
+export async function generateCodeExplanation(slug: string, code: string, language: string, userId?: string) {
   const p = await loadProblem(slug);
+
+  if (userId) {
+    const attemptCount = await countAttempts(userId, p._id);
+    if (attemptCount < MIN_ATTEMPTS_FOR_EXPLAIN) {
+      throw ApiError.badRequest(
+        `Submit at least ${MIN_ATTEMPTS_FOR_EXPLAIN} attempts before requesting code explanations.`
+      );
+    }
+  }
+
   const out = await geminiJSON<{ explanation: string }>(
     explainCodePrompt(ctxFromProblem(p), code, language)
   );
   return out;
 }
 
-export async function generateOptimization(slug: string, code: string, language: string) {
+export async function generateOptimization(slug: string, code: string, language: string, userId?: string) {
   const p = await loadProblem(slug);
+
+  if (userId) {
+    const attemptCount = await countAttempts(userId, p._id);
+    if (attemptCount < MIN_ATTEMPTS_FOR_OPTIMIZE) {
+      throw ApiError.badRequest(
+        `Submit at least ${MIN_ATTEMPTS_FOR_OPTIMIZE} attempts before requesting AI optimization. Try optimizing your solution yourself first.`
+      );
+    }
+  }
+
   const out = await geminiJSON<{
     currentComplexity: { time: string; space: string };
     targetComplexity: { time: string; space: string };
@@ -57,6 +128,14 @@ export async function generateOptimization(slug: string, code: string, language:
     optimizedCode: string;
   }>(optimizePrompt(ctxFromProblem(p), code, language), { model: proModel() });
   return out;
+}
+
+/** Count how many submission attempts a user has made for a problem */
+async function countAttempts(userId: string, problemId: any): Promise<number> {
+  return Submission.countDocuments({
+    userId: new Types.ObjectId(userId),
+    problemId,
+  });
 }
 
 /**

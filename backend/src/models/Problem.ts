@@ -42,6 +42,7 @@ const problemSchema = new Schema(
     tags: { type: [String], default: [], index: true },
     companyTags: { type: [String], default: [], index: true },
     platform: { type: String, default: '', index: true }, // source platform: LeetCode, GeeksforGeeks, HackerRank, CodeChef, Codeforces, InterviewBit, etc.
+    platformUrl: { type: String, default: '' }, // direct link to the problem on its source platform
 
     inputFormat: { type: String, default: '' }, // e.g. "first line: n target; second line: n integers"
     outputFormat: { type: String, default: '' },
@@ -71,6 +72,19 @@ export type ProblemDoc = InferSchemaType<typeof problemSchema> & { _id: Types.Ob
 
 export const Problem: Model<ProblemDoc> = model<ProblemDoc>('Problem', problemSchema);
 
+/** Generate a platform URL from platform name + slug if not explicitly stored */
+export function derivePlatformUrl(p: { platform?: string; slug?: string; platformUrl?: string }): string {
+  if (p.platformUrl) return p.platformUrl;
+  const slug = p.slug ?? '';
+  const platform = (p.platform ?? '').toLowerCase();
+  if (platform.includes('leetcode')) return `https://leetcode.com/problems/${slug}/`;
+  if (platform.includes('geeksforgeeks') || platform.includes('gfg')) return `https://www.geeksforgeeks.org/problems/${slug}/`;
+  if (platform.includes('codeforces')) return `https://codeforces.com/problemset/problem/${slug}`;
+  if (platform.includes('codechef')) return `https://www.codechef.com/problems/${slug}`;
+  if (platform.includes('hackerrank')) return `https://www.hackerrank.com/challenges/${slug}/problem`;
+  return '';
+}
+
 export const problemSummary = (p: any) => ({
   id: String(p._id),
   slug: p.slug,
@@ -79,6 +93,7 @@ export const problemSummary = (p: any) => ({
   tags: p.tags,
   companyTags: p.companyTags ?? [],
   platform: p.platform ?? '',
+  platformUrl: p.platformUrl || derivePlatformUrl(p),
   acceptanceRate:
     (p.totalSubmissions ?? 0) === 0
       ? null

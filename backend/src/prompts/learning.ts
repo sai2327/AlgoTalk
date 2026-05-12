@@ -13,6 +13,11 @@ export interface GeneratedModule {
   topics: string[];
   estimatedHours: number;
   difficulty: 'Easy' | 'Medium' | 'Hard';
+  problemReferences?: Array<{
+    title: string;
+    platform: string;
+    url: string;
+  }>;
 }
 
 export interface GeneratedResource {
@@ -54,7 +59,7 @@ CONSTRAINTS:
 - Sum of estimatedHours should fit roughly into ${hours * (days / 7)} hours total.
 - Prefer practical, problem-solving topics over theory dumps.
 - Pick a single relevant emoji for the goal "icon".
-- Do NOT include practice problems — those are managed separately.
+- For each module, suggest 2–4 practice problems from LeetCode, GeeksForGeeks, Codeforces, or CodeChef. Include the problem name, platform, and direct URL to the problem page.
 
 Also generate 4-8 helpful learning resources (real URLs from YouTube, LeetCode, GeeksForGeeks, NeetCode, official docs, etc.).
 
@@ -70,7 +75,14 @@ Return STRICT JSON only (no prose, no markdown fences) matching this schema:
       "description": "1 sentence describing what the learner will master",
       "topics": ["3–6 short topic tags"],
       "estimatedHours": number,
-      "difficulty": "Easy" | "Medium" | "Hard"
+      "difficulty": "Easy" | "Medium" | "Hard",
+      "problemReferences": [
+        {
+          "title": "string (problem name)",
+          "platform": "LeetCode" | "GeeksForGeeks" | "Codeforces" | "CodeChef",
+          "url": "string (direct URL to the problem)"
+        }
+      ]
     }
   ],
   "resources": [

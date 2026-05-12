@@ -12,10 +12,6 @@ interface GoalState {
   recommendedLoaded: boolean;
   recommendedLoading: boolean;
 
-  quests: Goal[];
-  questTemplates: Goal[];
-  questsLoaded: boolean;
-
   fetch: (opts?: { force?: boolean }) => Promise<void>;
   upsert: (goal: Goal) => void;
   remove: (id: string) => void;
@@ -38,7 +34,6 @@ interface GoalState {
   // Unified system
   fetchRecommended: (opts?: { category?: string; goalType?: string; company?: string; search?: string }) => Promise<void>;
   enrollInGoal: (templateId: string, opts?: { deadlineDays?: number; weeklyHours?: number }) => Promise<Goal>;
-  fetchQuests: () => Promise<void>;
   fetchCompanyGoals: (company: string) => Promise<{ userGoals: Goal[]; templates: Goal[] }>;
 }
 
@@ -51,10 +46,6 @@ export const useGoals = create<GoalState>((set, get) => ({
   recommended: [],
   recommendedLoaded: false,
   recommendedLoading: false,
-
-  quests: [],
-  questTemplates: [],
-  questsLoaded: false,
 
   async fetch(opts) {
     const state = get();
@@ -172,11 +163,6 @@ export const useGoals = create<GoalState>((set, get) => ({
       ),
     }));
     return res.goal;
-  },
-
-  async fetchQuests() {
-    const res = await api<{ userQuests: Goal[]; templates: Goal[] }>('/goals/quests', { auth: true });
-    set({ quests: res.userQuests, questTemplates: res.templates, questsLoaded: true });
   },
 
   async fetchCompanyGoals(company) {

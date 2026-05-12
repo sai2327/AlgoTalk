@@ -8,15 +8,21 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowUpRight,
+  BookOpen,
+  Brain,
   CheckCircle2,
+  Code2,
+  Compass,
   Download,
   Lightbulb,
   Loader2,
+  Map,
   RefreshCw,
   Sparkles,
   Target,
   TrendingUp,
   XCircle,
+  Zap,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { AppShell } from '@/components/AppShell';
@@ -108,6 +114,58 @@ export default function ContestReportPage() {
       report.codeQualityNotes.forEach((it) => lines.push(`- **[${it.problem}]** ${it.note}`));
       lines.push('');
     }
+    if (report.problemBreakdowns && report.problemBreakdowns.length > 0) {
+      lines.push('## Problem-by-Problem Breakdown');
+      report.problemBreakdowns.forEach((pb) => {
+        lines.push(`### ${pb.index}. ${pb.title} [${pb.status}]${pb.timeSpentMinutes ? ` — ${pb.timeSpentMinutes}min` : ''}`);
+        if (pb.keyInsight) { lines.push(`**Key Insight:** ${pb.keyInsight}`); lines.push(''); }
+        if (pb.debuggingJourney) { lines.push(`**Debugging Journey:** ${pb.debuggingJourney}`); lines.push(''); }
+        if (pb.optimalApproach) { lines.push(`**Optimal Approach:** ${pb.optimalApproach}`); lines.push(''); }
+        if (pb.alternativeApproaches.length > 0) {
+          lines.push('**Alternative Approaches:**');
+          pb.alternativeApproaches.forEach((a) => lines.push(`- ${a}`));
+          lines.push('');
+        }
+        if (pb.easyWayToSolve) { lines.push(`**Easy Way to Solve:** ${pb.easyWayToSolve}`); lines.push(''); }
+        if (pb.thinkingProcess) { lines.push(`**How to Think About It:** ${pb.thinkingProcess}`); lines.push(''); }
+        if (pb.commonMistakes.length > 0) {
+          lines.push('**Common Mistakes:**');
+          pb.commonMistakes.forEach((m) => lines.push(`- ${m}`));
+          lines.push('');
+        }
+        if (pb.algorithmUsed) lines.push(`**Algorithm:** ${pb.algorithmUsed}`);
+        if (pb.prerequisiteTopics.length > 0) lines.push(`**Prerequisites:** ${pb.prerequisiteTopics.join(', ')}`);
+        if (pb.codeReview && pb.codeReview !== 'No code submitted') { lines.push(`**Code Review:** ${pb.codeReview}`); }
+        lines.push('');
+      });
+    }
+    if (report.algorithmRoadmap && report.algorithmRoadmap.currentLevel) {
+      lines.push('## Algorithm Roadmap');
+      lines.push(`**Current Level:** ${report.algorithmRoadmap.currentLevel}`);
+      lines.push('');
+      if (report.algorithmRoadmap.immediateGaps.length > 0) {
+        lines.push(`**Immediate Gaps:** ${report.algorithmRoadmap.immediateGaps.join(', ')}`);
+        lines.push('');
+      }
+      if (report.algorithmRoadmap.structuredPath.length > 0) {
+        lines.push('### Structured Learning Path');
+        report.algorithmRoadmap.structuredPath.forEach((s) => {
+          lines.push(`${s.order}. **${s.topic}** (~${s.estimatedHours}h)`);
+          if (s.why) lines.push(`   _Why:_ ${s.why}`);
+          if (s.keyConceptsToLearn.length > 0) lines.push(`   Key concepts: ${s.keyConceptsToLearn.join(', ')}`);
+          if (s.practiceStrategy) lines.push(`   Practice: ${s.practiceStrategy}`);
+          if (s.prerequisites.length > 0) lines.push(`   Prerequisites: ${s.prerequisites.join(', ')}`);
+        });
+        lines.push('');
+      }
+    }
+    if (report.thinkingFramework && (report.thinkingFramework.patternRecognition || report.thinkingFramework.approachMethodology)) {
+      lines.push('## Thinking Framework');
+      if (report.thinkingFramework.patternRecognition) { lines.push(`### Pattern Recognition`); lines.push(report.thinkingFramework.patternRecognition); lines.push(''); }
+      if (report.thinkingFramework.approachMethodology) { lines.push(`### Approach Methodology`); lines.push(report.thinkingFramework.approachMethodology); lines.push(''); }
+      if (report.thinkingFramework.timeManagement) { lines.push(`### Time Management`); lines.push(report.thinkingFramework.timeManagement); lines.push(''); }
+      if (report.thinkingFramework.debuggingStrategy) { lines.push(`### Debugging Strategy`); lines.push(report.thinkingFramework.debuggingStrategy); lines.push(''); }
+    }
     if (report.howToImprove.length > 0) {
       lines.push('## How to Improve');
       report.howToImprove.forEach((it) => lines.push(`- [${it.priority.toUpperCase()}] ${it.action}`));
@@ -125,7 +183,7 @@ export default function ContestReportPage() {
     if (report.practicePlan7Days.length > 0) {
       lines.push('## 7-Day Practice Plan');
       report.practicePlan7Days.forEach((d) => {
-        lines.push(`### Day ${d.day}`);
+        lines.push(`### Day ${d.day}${d.focus ? ` — ${d.focus}` : ''}`);
         d.problems.forEach((p) => {
           lines.push(`- ${p.title} [${p.platform}] (${p.difficulty || '?'}) — ${p.topic || ''} ~${p.estimatedMinutes}min`);
           if (p.url) lines.push(`  ${p.url}`);
@@ -318,6 +376,119 @@ export default function ContestReportPage() {
             </Section>
           )}
 
+          {/* ── Problem-by-Problem Breakdown ── */}
+          {report.problemBreakdowns && report.problemBreakdowns.length > 0 && (
+            <Section icon={Code2} title="Problem-by-problem breakdown" tint="cyan">
+              <div className="space-y-4">
+                {report.problemBreakdowns.map((pb, i) => (
+                  <div key={i} className="rounded-xl border border-white/5 bg-white/[0.02] p-4 space-y-3">
+                    <div className="flex items-center gap-3">
+                      <span className="rounded-md bg-accent-cyan/15 px-2 py-0.5 font-mono text-xs font-bold text-accent-cyan">
+                        {pb.index}
+                      </span>
+                      <span className="text-sm font-semibold text-zinc-100">{pb.title}</span>
+                      <span className={cn(
+                        'ml-auto rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase',
+                        pb.status === 'AC'
+                          ? 'border-accent-emerald/30 bg-accent-emerald/10 text-accent-emerald'
+                          : pb.status === 'attempted'
+                            ? 'border-amber-400/30 bg-amber-400/10 text-amber-300'
+                            : 'border-zinc-500/30 bg-zinc-500/10 text-zinc-400'
+                      )}>
+                        {pb.status}
+                      </span>
+                      {pb.timeSpentMinutes > 0 && (
+                        <span className="text-[10px] text-zinc-500">{pb.timeSpentMinutes}min</span>
+                      )}
+                    </div>
+
+                    {pb.keyInsight && (
+                      <div className="rounded-lg border border-accent-violet/20 bg-accent-violet/5 p-3">
+                        <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-accent-violet">Key Insight</div>
+                        <p className="text-sm text-zinc-200">{pb.keyInsight}</p>
+                      </div>
+                    )}
+
+                    {pb.debuggingJourney && (
+                      <div>
+                        <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Debugging Journey</div>
+                        <p className="whitespace-pre-wrap text-sm leading-relaxed text-zinc-300">{pb.debuggingJourney}</p>
+                      </div>
+                    )}
+
+                    {pb.optimalApproach && (
+                      <div>
+                        <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-accent-emerald">Optimal Approach</div>
+                        <p className="whitespace-pre-wrap text-sm leading-relaxed text-zinc-300">{pb.optimalApproach}</p>
+                      </div>
+                    )}
+
+                    {pb.alternativeApproaches.length > 0 && (
+                      <div>
+                        <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Alternative Approaches</div>
+                        <ul className="space-y-1">
+                          {pb.alternativeApproaches.map((alt, j) => (
+                            <li key={j} className="rounded-md border border-white/5 bg-white/[0.02] p-2 text-sm text-zinc-300">
+                              {alt}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    {pb.easyWayToSolve && (
+                      <div className="rounded-lg border border-accent-emerald/15 bg-accent-emerald/5 p-3">
+                        <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-accent-emerald">Easy Way to Solve</div>
+                        <p className="whitespace-pre-wrap text-sm leading-relaxed text-zinc-200">{pb.easyWayToSolve}</p>
+                      </div>
+                    )}
+
+                    {pb.thinkingProcess && (
+                      <div>
+                        <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-accent-cyan">How to Think About It</div>
+                        <p className="whitespace-pre-wrap text-sm leading-relaxed text-zinc-300">{pb.thinkingProcess}</p>
+                      </div>
+                    )}
+
+                    {pb.commonMistakes.length > 0 && (
+                      <div>
+                        <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-accent-rose">Common Mistakes</div>
+                        <ul className="space-y-1">
+                          {pb.commonMistakes.map((m, j) => (
+                            <li key={j} className="flex items-start gap-1.5 text-sm text-zinc-300">
+                              <XCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent-rose/60" />
+                              {m}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap gap-1.5">
+                      {pb.algorithmUsed && (
+                        <span className="rounded-full border border-accent-violet/30 bg-accent-violet/10 px-2 py-0.5 text-[10px] font-medium text-accent-violet">
+                          {pb.algorithmUsed}
+                        </span>
+                      )}
+                      {pb.prerequisiteTopics.map((t, j) => (
+                        <span key={j} className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] text-zinc-400">
+                          {t}
+                        </span>
+                      ))}
+                    </div>
+
+                    {pb.codeReview && pb.codeReview !== 'No code submitted' && (
+                      <div className="rounded-lg border border-amber-400/15 bg-amber-400/5 p-3">
+                        <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-amber-300">Code Review</div>
+                        <p className="whitespace-pre-wrap text-sm leading-relaxed text-zinc-300">{pb.codeReview}</p>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </Section>
+          )}
+
           {report.howToImprove.length > 0 && (
             <Section icon={Target} title="How to improve" tint="violet">
               <ul className="space-y-2">
@@ -374,6 +545,120 @@ export default function ContestReportPage() {
             </Section>
           )}
 
+          {/* ── Algorithm Roadmap ── */}
+          {report.algorithmRoadmap && report.algorithmRoadmap.currentLevel && (
+            <Section icon={Map} title="Algorithm roadmap" tint="violet">
+              <div className="space-y-4">
+                {report.algorithmRoadmap.currentLevel && (
+                  <div className="rounded-lg border border-accent-violet/15 bg-accent-violet/5 p-3">
+                    <div className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-accent-violet">Your Current Level</div>
+                    <p className="text-sm text-zinc-200">{report.algorithmRoadmap.currentLevel}</p>
+                  </div>
+                )}
+
+                {report.algorithmRoadmap.immediateGaps.length > 0 && (
+                  <div>
+                    <div className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-accent-rose">Immediate Gaps</div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {report.algorithmRoadmap.immediateGaps.map((g, i) => (
+                        <span key={i} className="rounded-full border border-accent-rose/30 bg-accent-rose/10 px-2.5 py-0.5 text-xs text-accent-rose">
+                          {g}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {report.algorithmRoadmap.structuredPath.length > 0 && (
+                  <div>
+                    <div className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Structured Learning Path</div>
+                    <div className="space-y-3">
+                      {report.algorithmRoadmap.structuredPath.map((step, i) => (
+                        <div key={i} className="rounded-xl border border-white/5 bg-white/[0.02] p-4">
+                          <div className="flex items-center gap-3">
+                            <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-accent-violet/15 font-mono text-xs font-bold text-accent-violet">
+                              {step.order}
+                            </span>
+                            <span className="text-sm font-semibold text-zinc-100">{step.topic}</span>
+                            {step.estimatedHours > 0 && (
+                              <span className="ml-auto text-[10px] text-zinc-500">~{step.estimatedHours}h</span>
+                            )}
+                          </div>
+                          {step.why && (
+                            <p className="mt-2 text-xs text-zinc-400">{step.why}</p>
+                          )}
+                          {step.keyConceptsToLearn.length > 0 && (
+                            <div className="mt-2 flex flex-wrap gap-1.5">
+                              {step.keyConceptsToLearn.map((c, j) => (
+                                <span key={j} className="rounded-full border border-accent-cyan/20 bg-accent-cyan/5 px-2 py-0.5 text-[10px] text-accent-cyan">
+                                  {c}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                          {step.practiceStrategy && (
+                            <p className="mt-2 text-xs text-zinc-400 italic">{step.practiceStrategy}</p>
+                          )}
+                          {step.prerequisites.length > 0 && (
+                            <div className="mt-2 flex flex-wrap gap-1 text-[10px] text-zinc-500">
+                              <span className="font-semibold">Prereqs:</span>
+                              {step.prerequisites.map((p, j) => (
+                                <span key={j}>{p}{j < step.prerequisites.length - 1 ? ',' : ''}</span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </Section>
+          )}
+
+          {/* ── Thinking Framework ── */}
+          {report.thinkingFramework && (report.thinkingFramework.patternRecognition || report.thinkingFramework.approachMethodology) && (
+            <Section icon={Brain} title="How to think like a problem solver" tint="cyan">
+              <div className="space-y-4">
+                {report.thinkingFramework.patternRecognition && (
+                  <div className="rounded-lg border border-accent-cyan/15 bg-accent-cyan/5 p-4">
+                    <div className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-accent-cyan">
+                      <Compass className="h-3 w-3" /> Pattern Recognition
+                    </div>
+                    <p className="whitespace-pre-wrap text-sm leading-relaxed text-zinc-200">{report.thinkingFramework.patternRecognition}</p>
+                  </div>
+                )}
+
+                {report.thinkingFramework.approachMethodology && (
+                  <div className="rounded-lg border border-accent-violet/15 bg-accent-violet/5 p-4">
+                    <div className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-accent-violet">
+                      <Zap className="h-3 w-3" /> Approach Methodology
+                    </div>
+                    <p className="whitespace-pre-wrap text-sm leading-relaxed text-zinc-200">{report.thinkingFramework.approachMethodology}</p>
+                  </div>
+                )}
+
+                {report.thinkingFramework.timeManagement && (
+                  <div className="rounded-lg border border-amber-400/15 bg-amber-400/5 p-4">
+                    <div className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-amber-300">
+                      <Target className="h-3 w-3" /> Time Management
+                    </div>
+                    <p className="whitespace-pre-wrap text-sm leading-relaxed text-zinc-200">{report.thinkingFramework.timeManagement}</p>
+                  </div>
+                )}
+
+                {report.thinkingFramework.debuggingStrategy && (
+                  <div className="rounded-lg border border-accent-rose/15 bg-accent-rose/5 p-4">
+                    <div className="mb-1.5 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-accent-rose">
+                      <BookOpen className="h-3 w-3" /> Debugging Strategy
+                    </div>
+                    <p className="whitespace-pre-wrap text-sm leading-relaxed text-zinc-200">{report.thinkingFramework.debuggingStrategy}</p>
+                  </div>
+                )}
+              </div>
+            </Section>
+          )}
+
           {report.practicePlan7Days.length > 0 && (
             <Section icon={Target} title="7-day practice plan" tint="violet">
               <div className="space-y-3">
@@ -382,6 +667,9 @@ export default function ContestReportPage() {
                     <div className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-accent-violet">
                       Day {d.day}
                     </div>
+                    {d.focus && (
+                      <p className="mb-2 text-xs text-zinc-400">{d.focus}</p>
+                    )}
                     <ul className="space-y-1.5">
                       {d.problems.map((p, i) => (
                         <li

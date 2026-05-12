@@ -3,6 +3,98 @@ import { env, getGeminiKeys } from '../config/env.js';
 import { logger } from '../config/logger.js';
 import { ApiError } from '../utils/ApiError.js';
 
+/* ── AI Observability: token counting, latency, cost metrics ──────── */
+interface CallMetrics {
+  model: string;
+  feature: string;
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  latencyMs: number;
+  costEstimate: number; // USD estimate
+  success: boolean;
+  timestamp: number;
+}
+
+// Cost per 1M tokens (approximate Google AI pricing)
+const COST_PER_1M: Record<string, { input: number; output: number }> = {
+  'gemini-2.5-flash': { input: 0.15, output: 0.60 },
+  'gemini-2.5-pro': { input: 1.25, output: 5.00 },
+};
+
+class AiObservability {
+  private metrics: CallMetrics[] = [];
+  private readonly maxHistory = 1000;
+
+  record(m: CallMetrics) {
+    this.metrics.push(m);
+    if (this.metrics.length > this.maxHistory) {
+      this.metrics = this.metrics.slice(-this.maxHistory);
+    }
+    logger.info(
+      {
+        model: m.model,
+        feature: m.feature,
+        tokens: m.totalTokens,
+        latencyMs: m.latencyMs,
+        cost: m.costEstimate.toFixed(6),
+        success: m.success,
+      },
+      'ai_call_metrics'
+    );
+  }
+
+  /** Aggregate stats for the observability endpoint */
+  getStats() {
+    const now = Date.now();
+    const last24h = this.metrics.filter((m) => now - m.timestamp < 86_400_000);
+    const byModel = new Map<string, { calls: number; tokens: number; cost: number; avgLatency: number; errors: number }>();
+    const byFeature = new Map<string, { calls: number; tokens: number; cost: number }>();
+
+    for (const m of last24h) {
+      // By model
+      const ms = byModel.get(m.model) ?? { calls: 0, tokens: 0, cost: 0, avgLatency: 0, errors: 0 };
+      ms.calls++;
+      ms.tokens += m.totalTokens;
+      ms.cost += m.costEstimate;
+      ms.avgLatency += m.latencyMs;
+      if (!m.success) ms.errors++;
+      byModel.set(m.model, ms);
+
+      // By feature
+      const fs = byFeature.get(m.feature) ?? { calls: 0, tokens: 0, cost: 0 };
+      fs.calls++;
+      fs.tokens += m.totalTokens;
+      fs.cost += m.costEstimate;
+      byFeature.set(m.feature, fs);
+    }
+
+    // Finalize avgLatency
+    for (const [, v] of byModel) {
+      v.avgLatency = v.calls > 0 ? Math.round(v.avgLatency / v.calls) : 0;
+    }
+
+    return {
+      totalCalls: last24h.length,
+      totalTokens: last24h.reduce((s, m) => s + m.totalTokens, 0),
+      totalCost: Number(last24h.reduce((s, m) => s + m.costEstimate, 0).toFixed(6)),
+      errorRate: last24h.length > 0
+        ? Number((last24h.filter((m) => !m.success).length / last24h.length * 100).toFixed(1))
+        : 0,
+      byModel: Object.fromEntries(byModel),
+      byFeature: Object.fromEntries(byFeature),
+      period: '24h',
+    };
+  }
+}
+
+export const aiMetrics = new AiObservability();
+
+function estimateCost(model: string, promptTokens: number, completionTokens: number): number {
+  const rates = COST_PER_1M[model] ?? COST_PER_1M['gemini-2.5-flash'];
+  return (promptTokens * rates.input + completionTokens * rates.output) / 1_000_000;
+}
+
 /* ── Multi-key rotation ────────────────────────────────────────────── */
 const allKeys = getGeminiKeys();
 let currentKeyIndex = 0;
@@ -66,10 +158,11 @@ export const flashChatModel = () =>
 
 export async function geminiJSON<T>(
   prompt: string,
-  opts: { model?: GenerativeModel; retries?: number } = {}
+  opts: { model?: GenerativeModel; retries?: number; feature?: string } = {}
 ): Promise<T> {
   const requested = opts.model ?? flashModel();
   const retries = opts.retries ?? 2;
+  const feature = opts.feature ?? 'unknown';
   let lastErr: unknown;
 
   // Track whether we've already swapped pro → flash. Pro is the free-tier
@@ -77,21 +170,57 @@ export async function geminiJSON<T>(
   // to flash exactly once and continue retrying with the cheaper model.
   let model = requested;
   let downgraded = false;
+  let modelName = model === proModel() ? 'gemini-2.5-pro' : 'gemini-2.5-flash';
 
   // Also track how many keys we've tried (for multi-key rotation).
   let keysTriedCount = 0;
   const maxKeyRotations = allKeys.length;
 
   for (let i = 0; i <= retries; i++) {
+    const startTime = Date.now();
     try {
       const result = await model.generateContent(prompt);
+      const latencyMs = Date.now() - startTime;
       const text = result.response.text();
+
+      // Extract token usage from response metadata
+      const usage = result.response.usageMetadata;
+      const promptTokens = usage?.promptTokenCount ?? Math.ceil(prompt.length / 4);
+      const completionTokens = usage?.candidatesTokenCount ?? Math.ceil(text.length / 4);
+      const totalTokens = usage?.totalTokenCount ?? (promptTokens + completionTokens);
+
+      aiMetrics.record({
+        model: modelName,
+        feature,
+        promptTokens,
+        completionTokens,
+        totalTokens,
+        latencyMs,
+        costEstimate: estimateCost(modelName, promptTokens, completionTokens),
+        success: true,
+        timestamp: Date.now(),
+      });
+
       return parseLooseJson<T>(text);
     } catch (err) {
+      const latencyMs = Date.now() - startTime;
       lastErr = err;
-      const status = (err as any)?.status ?? (err as any)?.response?.status;
+      const status = (err as Record<string, unknown>)?.status ?? (err as Record<string, { status?: number }>)?.response?.status;
       const msg = (err as Error).message ?? '';
       const quotaHit = status === 429 || /429|quota|Too Many Requests/i.test(msg);
+
+      aiMetrics.record({
+        model: modelName,
+        feature,
+        promptTokens: Math.ceil(prompt.length / 4),
+        completionTokens: 0,
+        totalTokens: Math.ceil(prompt.length / 4),
+        latencyMs,
+        costEstimate: 0,
+        success: false,
+        timestamp: Date.now(),
+      });
+
       logger.warn(
         { err: msg, status, attempt: i + 1, downgraded },
         'gemini call failed, retrying'
@@ -104,6 +233,7 @@ export async function geminiJSON<T>(
           keysTriedCount++;
           // Rebuild model references with new key
           model = requested === proModel() ? proModel() : flashModel();
+          modelName = model === proModel() ? 'gemini-2.5-pro' : 'gemini-2.5-flash';
           continue; // immediate retry with new key
         }
       }
@@ -113,6 +243,7 @@ export async function geminiJSON<T>(
       // 502 every time.
       if (quotaHit && !downgraded && model !== flashModel()) {
         model = flashModel();
+        modelName = 'gemini-2.5-flash';
         downgraded = true;
         logger.info('gemini: downgraded pro → flash after quota error');
         continue; // immediate retry with the cheaper model
@@ -163,8 +294,8 @@ export async function* mentorChatStream(
     try {
       result = await chat.sendMessageStream(userMessage);
       break;
-    } catch (err: any) {
-      const status = err?.status ?? err?.response?.status;
+    } catch (err: unknown) {
+      const status = (err as Record<string, unknown>)?.status ?? (err as Record<string, { status?: number }>)?.response?.status;
       const transient = status === 503 || status === 429 || status === 500;
       attempt++;
       if (!transient || attempt >= maxAttempts) throw err;
